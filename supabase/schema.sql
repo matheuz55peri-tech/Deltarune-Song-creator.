@@ -60,6 +60,7 @@ create policy "Owners update their Eco sessions"
   with check (owner_id = auth.uid() and public.eco_is_master());
 
 grant select, insert, update on public.eco_sessions to authenticated;
+grant select on public.eco_sessions to service_role;
 
 create table if not exists public.eco_session_history (
   id bigint generated always as identity primary key,
