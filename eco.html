@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100e13">
+  <meta name="description" content="Crie e compartilhe sessões narrativas de RPG com áudio, vídeo e texto no Eco do Mestre.">
+  <title>Eco do Mestre — Relíquias Sonoras</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="eco.css?v=5">
+  <script defer src="eco.js?v=5"></script>
+</head>
+<body>
+  <div class="mist mist-one" aria-hidden="true"></div>
+  <div class="mist mist-two" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="wordmark" href="eco.html" aria-label="Eco do Mestre — início">
+      <span class="wordmark-icon" aria-hidden="true">✧</span>
+      <span><strong>ECO DO MESTRE</strong><small>RELÍQUIAS SONORAS</small></span>
+    </a>
+    <nav aria-label="Navegação principal">
+      <a class="quiet-link" href="index.html">♫ Estúdio de música</a>
+      <button class="master-link" id="masterLink" type="button">✦ Área do Mestre</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="homeView" class="view home-view">
+      <div class="hero-copy">
+        <div class="eyebrow"><span></span> CRÔNICAS, SUSSURROS E OUTROS MUNDOS</div>
+        <h1>Há histórias<br>que <em>não se calam.</em></h1>
+        <p>Uma relíquia guarda a voz do seu mundo. Insira o código que o Mestre compartilhou e deixe o eco conduzir a aventura.</p>
+        <form id="codeForm" class="summon-form">
+          <label for="sessionCode">CÓDIGO DA RELÍQUIA</label>
+          <div class="code-field">
+            <span aria-hidden="true">⌘</span>
+            <input id="sessionCode" name="code" maxlength="8" minlength="6" autocomplete="off" placeholder="EX.: DRAGAO7" required>
+            <button type="submit">Invocar relíquia <span aria-hidden="true">↗</span></button>
+          </div>
+          <small>O código foi entregue pelo Mestre da sua campanha?</small>
+        </form>
+        <button id="homeLibraryLink" class="library-cta" type="button"><span>◈</span> Minha biblioteca <span id="playerLibraryCount" class="library-count">0</span></button>
+        <div class="home-footnote"><span>✦</span> Entre como jogador: apenas o Mestre cria e edita sessões.</div>
+      </div>
+      <div class="relic-art" aria-hidden="true">
+        <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+        <div class="relic-glow"></div><div class="relic"><span>✧</span></div>
+        <div class="rune rune-one">ᚱ</div><div class="rune rune-two">ᛟ</div>
+        <div class="rune rune-three">ᚷ</div><div class="relic-caption">MEMÓRIAS · PRESERVADAS NO SOM</div>
+      </div>
+      <div class="home-bottom"><span>01 — UMA VOZ</span><i></i><span>02 — UMA HISTÓRIA</span><i></i><span>03 — O SEU MUNDO</span></div>
+    </section>
+
+    <section id="playerLibraryView" class="view player-library-view" hidden>
+      <a class="back-link" href="eco.html">← Voltar à entrada</a>
+      <div class="section-head"><div><div class="eyebrow">ARQUIVO DOS VIAJANTES</div><h1>Minha biblioteca <em>de ecos.</em></h1></div></div>
+      <p class="library-description">Memórias desvendadas ficam guardadas neste navegador.</p>
+      <div class="library-tabs"><button id="libraryTabButton" class="library-tab active" type="button">◈ Biblioteca</button><button id="boardTabButton" class="library-tab" type="button">⌁ Quadro de conexões</button></div>
+      <div id="libraryTab">
+        <div class="library-toolbar"><span>Arraste as memórias entre as pastas.</span><button id="addFolderButton" class="quiet-button" type="button">＋ Nova pasta</button></div>
+        <div id="playerLibraryList" class="library-folders"></div>
+      </div>
+      <div id="boardTab" hidden>
+        <div class="board-toolbar"><select id="connectionFrom"></select><span>→</span><select id="connectionTo"></select><input id="connectionLabel" maxlength="40" placeholder="Ex.: aconteceu depois"><button id="addConnectionButton" class="gold-button" type="button">Ligar memórias</button></div>
+        <div id="memoryBoard" class="memory-board"></div>
+      </div>
+    </section>
+
+    <section id="loginView" class="view narrow-view" hidden>
+      <a class="back-link" href="eco.html">← Voltar à entrada</a>
+      <div class="panel login-panel">
+        <div class="panel-sigil">♙</div>
+        <div class="eyebrow centered">PORTAL DO NARRADOR</div>
+        <h1>À palavra do <em>Mestre.</em></h1>
+        <p>Entre com a senha de administrador para conduzir suas sessões.</p>
+        <form id="loginForm">
+          <label for="masterPassword">SENHA DO MESTRE</label>
+          <input id="masterPassword" type="password" autocomplete="current-password" required placeholder="Sua senha secreta">
+          <button class="gold-button full-button" type="submit">Abrir o grimório <span>↗</span></button>
+          <p id="loginError" class="form-error" role="alert" hidden>Essa senha não abriu o portal. Tente novamente.</p>
+        </form>
+        <small class="local-note">A senha inicial é <code>mestre2024</code>. Altere-a em <code>eco.js</code> antes de publicar.</small>
+      </div>
+    </section>
+
+    <section id="adminView" class="view admin-view" hidden>
+      <div class="section-head">
+        <div><div class="eyebrow">SEU ARQUIVO DE CRÔNICAS</div><h1>O grimório do <em>Mestre.</em></h1></div>
+        <button id="logoutButton" class="quiet-button" type="button">Sair do portal ↗</button>
+      </div>
+      <div class="admin-layout">
+        <section class="panel editor-panel">
+          <div class="panel-heading"><span class="step-index">I</span><div><h2 id="editorHeading">Forjar uma relíquia</h2><p>Grave a atmosfera. Dê voz à aventura.</p></div></div>
+          <form id="sessionForm">
+            <input id="editId" type="hidden">
+            <label for="titleInput">NOME DA SESSÃO</label>
+            <input id="titleInput" maxlength="80" required placeholder="Ex.: O segredo da floresta antiga">
+            <label for="descriptionInput">DESCRIÇÃO BREVE <span class="optional">OPCIONAL</span></label>
+            <input id="descriptionInput" maxlength="180" placeholder="Uma pista para os aventureiros">
+            <div class="upload-grid">
+              <label class="upload-card" for="audioInput">
+                <span class="upload-icon">♫</span><strong>Trilha sonora</strong>
+                <small id="audioFileName">MP3, OGG ou WAV · até 100 MB</small>
+                <input id="audioInput" type="file" accept="audio/mpeg,audio/ogg,audio/wav,audio/x-wav,.mp3,.ogg,.wav">
+              </label>
+              <label class="upload-card" for="videoInput">
+                <span class="upload-icon">▷</span><strong>Vídeo da cena</strong>
+                <small id="videoFileName">MP4, WebM ou OGG · até 250 MB</small>
+                <input id="videoInput" type="file" accept="video/mp4,video/webm,video/ogg,.mp4,.webm,.ogv,.ogg">
+              </label>
+            </div>
+            <p class="upload-hint">Áudio ou vídeo é necessário. Ao editar, arquivos já enviados são mantidos se você não escolher outros.</p>
+            <label for="storyInput">NARRATIVA</label>
+            <textarea id="storyInput" rows="10" required placeholder="Cole a narração aqui. Separe os parágrafos com uma linha em branco.&#10;&#10;Dica: prefixe um parágrafo com 01:24 para destacá-lo no momento certo da reprodução."></textarea>
+            <div class="editor-actions">
+              <button id="cancelEditButton" class="quiet-button" type="button" hidden>Cancelar edição</button>
+              <button id="saveSessionButton" class="gold-button" type="submit">✦ Criar relíquia</button>
+            </div>
+            <p id="saveError" class="form-error" role="alert" hidden></p>
+          </form>
+        </section>
+        <section class="sessions-column">
+          <div class="list-heading"><div><div class="eyebrow">COLEÇÃO PRIVADA</div><h2>Relíquias criadas <span id="sessionCount">0</span></h2></div></div>
+          <div id="sessionList" class="session-list"></div>
+          <div class="storage-note"><span>◈</span><p>As sessões e mídias ficam neste navegador. Para jogadores em outros aparelhos, conecte um backend compartilhado antes de publicar.</p></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="successView" class="view narrow-view" hidden>
+      <div class="panel success-panel">
+        <div class="success-sigil">✦</div><div class="eyebrow centered">A RELÍQUIA ESTÁ FORJADA</div>
+        <h1>O eco já tem <em>um nome.</em></h1>
+        <p>Entregue este código aos jogadores para abrir a sessão neste navegador.</p>
+        <div class="success-code"><span id="successCode">———</span><button id="copyCodeButton" type="button" aria-label="Copiar código">▢</button></div>
+        <p id="copyStatus" class="copy-status" aria-live="polite"></p>
+        <div class="success-actions"><button id="successDashboardButton" class="gold-button" type="button">Voltar ao grimório</button><button id="successHomeButton" class="quiet-button" type="button">Ver entrada pública</button></div>
+      </div>
+    </section>
+
+    <section id="playView" class="view play-view" hidden>
+      <a class="back-link" href="eco.html">← Outra relíquia</a>
+      <div id="playContent"></div>
+    </section>
+
+    <section id="lostView" class="view narrow-view" hidden>
+      <div class="panel lost-panel"><div class="lost-sigil">⌁</div><div class="eyebrow centered">SINAL PERDIDO</div>
+        <h1>O eco se perdeu <em>nas trevas...</em></h1>
+        <p id="lostMessage">Esta relíquia não existe neste arquivo. Confira o código com o Mestre.</p>
+        <a class="gold-button button-link" href="eco.html">Voltar à entrada</a>
+      </div>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <footer><span>✧</span> ECO DO MESTRE <span>·</span> UM GRIMÓRIO PARA GRANDES AVENTURAS</footer>
+</body>
+</html>
