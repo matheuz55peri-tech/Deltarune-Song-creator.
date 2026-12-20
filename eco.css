@@ -16,6 +16,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .master-link:hover,.quiet-button:hover{border-color:#d8b77688;background:#d8b7760d}
 .view{width:min(1120px,calc(100% - 48px));margin:0 auto}
 .home-view{min-height:calc(100vh - 142px);padding:75px 4% 55px;display:grid;grid-template-columns:1fr;align-items:center;position:relative}
+.cloud-warning{width:min(1120px,calc(100% - 48px));margin:15px auto 0;padding:10px 14px;border:1px solid #9a514877;border-radius:4px;background:#a7483f18;color:#e4aaa3;font-size:10px;text-align:center}
 .hero-copy{max-width:660px;margin:0 auto;text-align:center;z-index:1}.eyebrow{display:flex;align-items:center;gap:9px;color:var(--gold);font-size:9px;font-weight:700;letter-spacing:2px}.eyebrow>span{width:24px;height:1px;background:var(--gold)}
 .hero-copy>.eyebrow{justify-content:center}
 h1,h2,h3,p{margin-top:0}
@@ -43,6 +44,14 @@ h1,h2,h3,p{margin-top:0}
 .library-play{width:100%;padding:11px 14px!important;font-size:10px!important}
 .library-empty{grid-column:1/-1;padding:35px 20px;border:1px dashed #514851;border-radius:4px;text-align:center;color:#a49ba0;font-size:11px}
 .library-storage-note{margin-top:18px}
+.player-cloud-panel{margin:0 0 20px;padding:17px;border:1px solid #62533e;border-radius:4px;background:#d8b77608}
+.player-cloud-panel>p{margin:0 0 12px;color:#d9c9aa;font-size:11px}
+.player-auth-form{max-width:460px}
+.player-auth-form label{display:block;margin:10px 0 6px;color:#bdb2b6;font-size:9px;font-weight:700;letter-spacing:1.5px}
+.player-auth-form input{width:100%;margin-bottom:10px;border:1px solid #39343a;border-radius:3px;background:#121015;color:var(--ink);padding:10px 12px;font-size:11px}
+.player-auth-actions,.cloud-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.player-auth-actions .gold-button{padding:10px 13px;font-size:10px}
+.cloud-status{color:#d9c9aa;font-size:10px;line-height:1.7}
 .library-tabs{display:flex;gap:8px;margin:20px 0 14px;border-bottom:1px solid #ffffff12}
 .library-tab{border:0;border-bottom:2px solid transparent;background:transparent;padding:10px 12px;color:#938a92;font-size:10px}
 .library-tab.active{border-bottom-color:var(--gold);color:var(--gold-bright)}
@@ -85,6 +94,7 @@ h1,h2,h3,p{margin-top:0}
 .login-panel>p,.success-panel>p,.lost-panel>p{color:#aaa2a7;font-size:12px;line-height:1.8}.login-panel form{text-align:left;margin-top:27px}
 .login-panel input,.editor-panel input:not([type=file]):not([type=hidden]),.editor-panel textarea{width:100%;border:1px solid #39343a;border-radius:3px;background:#121015;color:var(--ink);padding:13px 14px;margin:0 0 19px;font-size:12px}
 .login-panel input{margin-bottom:14px}.gold-button{display:inline-block;text-align:center}.full-button{width:100%;padding:14px}
+.login-panel #masterEmailField{margin-bottom:5px}
 .form-error{color:var(--danger);font-size:11px}.local-note{display:block;margin-top:25px;color:#827b80;font-size:10px;line-height:1.8}.local-note code{color:var(--gold-bright);font-size:10px}
 .section-head{display:flex;justify-content:space-between;align-items:center;padding:58px 0 35px}.section-head h1{font-size:52px;margin:11px 0 0}
 .admin-layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(280px,.92fr);gap:25px;padding-bottom:48px}
@@ -103,9 +113,10 @@ h1,h2,h3,p{margin-top:0}
 .remove-media-button:hover{border-color:#d98980;background:#a7483f30}.remove-media-button.is-removing{border-color:#d98980;color:#f0b5ae}
 .editor-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}.editor-actions .gold-button{padding:11px 18px;font-size:10px}.editor-actions .quiet-button{padding:9px 13px}
 .sessions-column{min-width:0}.list-heading{padding:7px 3px 16px}.list-heading h2{font-size:25px}
+.list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .list-heading h2 span{display:inline-grid;place-items:center;min-width:23px;height:23px;margin-left:4px;border:1px solid #5b5149;border-radius:50%;color:var(--gold);font:10px "DM Sans",sans-serif}
 .session-list{display:grid;gap:10px}.empty-list{padding:28px 20px;border:1px dashed #443d43;border-radius:4px;color:#999098;text-align:center;font-size:11px}
-.session-card{padding:17px;border:1px solid #3b353d;border-radius:4px;background:#19161c}.session-card-head{display:flex;justify-content:space-between;gap:10px;align-items:start}
+.session-card{padding:17px;border:1px solid #3b353d;border-radius:4px;background:#19161c}.session-card.is-deleted{border-color:#6a4542;background:#26191a}.session-card-head{display:flex;justify-content:space-between;gap:10px;align-items:start}
 .session-card h3{margin:0 0 4px;font:400 19px "IM Fell English",Georgia,serif}.session-card p{margin:0;color:#958d93;font-size:9px;line-height:1.7}
 .session-code{margin:12px 0 11px;padding:8px 10px;border:1px solid #4d4131;border-radius:3px;background:#100e12;color:var(--gold-bright);font-size:12px;font-weight:700;letter-spacing:2px}
 .session-meta{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;color:#8f878e;font-size:9px}.session-actions{display:flex;gap:7px;flex-wrap:wrap}

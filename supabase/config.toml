@@ -1,0 +1,2 @@
+[functions.eco-unlock]
+verify_jwt = false

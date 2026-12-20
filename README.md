@@ -6,11 +6,25 @@ Um **estúdio musical online gratuito para criar trilhas originais de RPG**, com
 
 ## Eco do Mestre — sessões narrativas
 
-Abra [`eco.html`](./eco.html) ou use o botão **Eco do Mestre** no menu. O Mestre entra em **Área do Mestre** com a senha inicial `1324` (altere `MASTER_PASSWORD` em `eco.js`), cria sessões com narrativa e áudio, vídeo ou ambos, e compartilha o código gerado. Jogadores informam esse código para abrir o player. Parágrafos iniciados com um horário (`01:24 texto`) são destacados durante a reprodução. Áudio e vídeo são armazenados localmente pelo navegador.
+Abra [`eco.html`](./eco.html) ou use o botão **Eco do Mestre** no menu. Com o Supabase configurado, sessões e mídias ficam em armazenamento privado na nuvem, os jogadores abrem as memórias pelo código em qualquer dispositivo, e a biblioteca pessoal pode ser sincronizada por conta. Edições mantêm versões anteriores; sessões excluídas vão para a lixeira, sem apagar os arquivos. O IndexedDB antigo continua sendo mantido para migração e cópia local.
 
-**Limite importante:** esta versão estática usa IndexedDB e autenticação simples no próprio navegador; não oferece segurança real para dados ou senha e não sincroniza sessões entre dispositivos. Mestre e jogadores precisam usar o mesmo navegador/dispositivo para abrir as relíquias. Para compartilhar sessões remotamente com segurança, publique um backend com autenticação e armazenamento de mídia.
+### Ativar armazenamento na nuvem
 
-Arquivos do Eco: `eco.html` (interface), `eco.css` (tema responsivo) e `eco.js` (administração, armazenamento e reprodução).
+1. Crie um projeto Supabase e execute [`supabase/schema.sql`](./supabase/schema.sql) no SQL Editor.
+2. Crie o usuário do Mestre em **Authentication → Users**. No SQL Editor, autorize-o substituindo o e-mail:
+   ```sql
+   insert into public.eco_admins (user_id)
+   select id from auth.users where email = 'mestre@exemplo.com'
+   on conflict (user_id) do nothing;
+   ```
+3. Instale o Supabase CLI, vincule o projeto (`supabase link --project-ref SEU_PROJECT_REF`) e publique a função de acesso por código: `supabase functions deploy eco-unlock`. Ela cria links temporários para mídias privadas sem expor a chave administrativa no site.
+4. Em **Project Settings → API**, copie a Project URL e a chave **anon/publishable** para `url` e `anonKey` em `eco-config.js`. A chave pública é destinada ao navegador; **nunca** coloque a `service_role` key nesse arquivo.
+5. Configure as URLs permitidas em **Authentication → URL Configuration**: a URL do GitHub Pages e o endereço do preview do Codespaces usado para migrar os dados. Confirme também as regras de confirmação de e-mail.
+6. Publique `eco-config.js` com os outros arquivos. Com `url`/`anonKey` vazios, os dados antigos ficam disponíveis somente para consulta: novos salvamentos são bloqueados até conectar a nuvem.
+
+O bucket aceita até 250 MiB por arquivo, mas o limite máximo do plano Supabase também precisa permitir o tamanho desejado. A migração no painel do Mestre envia as cópias do IndexedDB do **endereço atualmente aberto** para a nuvem e não apaga os originais. Para migrar vídeos do Codespaces, abra o Eco pelo preview original, entre com a conta do Mestre e use **Importar dados deste navegador**. Jogadores podem criar conta em **Minha biblioteca** para sincronizar favoritos, pastas e conexões entre dispositivos; sem conta, a biblioteca continua local.
+
+O armazenamento em nuvem evita a perda causada por trocar a origem/site ou dispositivo, mas não é garantia contra falhas ou encerramento da conta do provedor. Mantenha uma cópia externa das mídias importantes e não compartilhe credenciais. A biblioteca local antiga de cada jogador só pode ser copiada ao entrar na conta pelo mesmo endereço onde ela foi salva.
 
 ## Estúdio V5 — edição avançada, arranjos e MIDI
 

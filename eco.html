@@ -9,8 +9,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="eco.css?v=6">
-  <script defer src="eco.js?v=6"></script>
+  <link rel="stylesheet" href="eco.css?v=7">
+  <script src="eco-config.js?v=1"></script>
+  <script defer src="eco-cloud.js?v=1"></script>
+  <script defer src="eco.js?v=7"></script>
 </head>
 <body>
   <div class="mist mist-one" aria-hidden="true"></div>
@@ -27,6 +29,9 @@
   </header>
 
   <main>
+    <div id="localOnlyBanner" class="cloud-warning" role="alert" hidden>
+      Proteção na nuvem ainda não foi configurada. Novos dados ficam apenas neste navegador.
+    </div>
     <section id="homeView" class="view home-view">
       <div class="hero-copy">
         <div class="eyebrow"><span></span> Histórias perdidas em meio ao falso guia</div>
@@ -55,6 +60,23 @@
         <div><div class="eyebrow">ARQUIVO DOS VIAJANTES</div><h1>Minha biblioteca <em>de ecos.</em></h1></div>
       </div>
       <p class="library-description">Cada memória que você desvendar fica guardada aqui para ouvir novamente.</p>
+      <section id="playerCloudPanel" class="player-cloud-panel" hidden>
+        <p id="playerCloudMessage">Entre ou crie uma conta para sincronizar sua biblioteca entre dispositivos.</p>
+        <form id="playerAuthForm" class="player-auth-form">
+          <div id="playerCredentials">
+            <label for="playerEmail">E-MAIL</label>
+            <input id="playerEmail" type="email" autocomplete="email" required placeholder="voce@exemplo.com">
+            <label for="playerPassword">SENHA</label>
+            <input id="playerPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="Mínimo de 8 caracteres">
+            <div class="player-auth-actions">
+              <button class="gold-button" type="submit">Entrar e sincronizar</button>
+              <button id="playerSignUpButton" class="quiet-button" type="button">Criar conta</button>
+            </div>
+          </div>
+          <p id="playerAuthError" class="form-error" role="alert" hidden></p>
+        </form>
+        <button id="playerLogoutButton" class="quiet-button" type="button" hidden>Sair da conta</button>
+      </section>
       <div class="library-tabs" role="tablist" aria-label="Biblioteca">
         <button id="libraryTabButton" class="library-tab active" type="button" role="tab" aria-selected="true" aria-controls="libraryTab">◈ Biblioteca</button>
         <button id="boardTabButton" class="library-tab" type="button" role="tab" aria-selected="false" aria-controls="boardTab">⌁ Quadro de conexões</button>
@@ -76,7 +98,7 @@
         </div>
         <div id="memoryBoard" class="memory-board" aria-label="Quadro de conexões entre memórias"></div>
       </div>
-      <div class="storage-note library-storage-note"><span>◈</span><p>A biblioteca e as mídias ficam salvas neste navegador, mesmo depois de fechá-lo. Se limpar os dados do site ou trocar de dispositivo, os arquivos locais podem ser apagados.</p></div>
+      <div class="storage-note library-storage-note"><span>◈</span><p id="playerStorageNote">A biblioteca fica salva neste navegador. Entre em uma conta para sincronizá-la entre dispositivos.</p></div>
     </section>
 
     <section id="loginView" class="view narrow-view" hidden>
@@ -87,12 +109,16 @@
         <h1>À palavra do <em>Mestre.</em></h1>
         <p>Entre com a senha de administrador para conduzir suas sessões.</p>
         <form id="loginForm">
+          <div id="masterEmailField" hidden>
+            <label for="masterEmail">E-MAIL DO MESTRE</label>
+            <input id="masterEmail" type="email" autocomplete="username" placeholder="voce@exemplo.com">
+          </div>
           <label for="masterPassword">SENHA DO MESTRE</label>
           <input id="masterPassword" type="password" autocomplete="current-password" required placeholder="Sua senha secreta">
           <button class="gold-button full-button" type="submit">Abrir o grimório <span>↗</span></button>
           <p id="loginError" class="form-error" role="alert" hidden>Essa senha não abriu o portal. Tente novamente.</p>
         </form>
-        <small class="local-note">A senha inicial é <code>1324</code>. Altere-a em <code>eco.js</code> antes de publicar.</small>
+        <small id="masterLoginNote" class="local-note">A senha local inicial é <code>1324</code>. Configure o Supabase para sincronizar os dados na nuvem.</small>
       </div>
     </section>
 
@@ -137,9 +163,16 @@
           </form>
         </section>
         <section class="sessions-column">
-          <div class="list-heading"><div><div class="eyebrow">COLEÇÃO PRIVADA</div><h2>Memórias criadas <span id="sessionCount">0</span></h2></div></div>
+          <div class="list-heading">
+            <div><div class="eyebrow">COLEÇÃO PRIVADA</div><h2>Memórias criadas <span id="sessionCount">0</span></h2></div>
+            <div class="cloud-actions">
+              <button id="showTrashButton" class="quiet-button" type="button" hidden>Lixeira</button>
+              <button id="importLocalButton" class="quiet-button" type="button" hidden>Importar dados deste navegador</button>
+            </div>
+          </div>
+          <p id="migrationStatus" class="cloud-status" role="status" hidden></p>
           <div id="sessionList" class="session-list"></div>
-          <div class="storage-note"><span>◈</span><p>As sessões e mídias ficam neste navegador. Para jogadores em outros aparelhos, conecte um backend compartilhado antes de publicar.</p></div>
+          <div class="storage-note"><span>◈</span><p id="adminStorageNote">Sem Supabase configurado, sessões e mídias ficam apenas neste navegador.</p></div>
         </section>
       </div>
     </section>

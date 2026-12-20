@@ -27,6 +27,7 @@
   let editingVideoName = "";
   let removeAudioOnSave = false;
   let removeVideoOnSave = false;
+  let showingTrash = false;
 
   function readLocalObject(key, fallback) {
     try {
@@ -52,7 +53,12 @@
   }
 
   function saveLibraryFolders(folders) {
+    if (!window.EcoCloud.isConfigured() || !window.EcoCloud.hasSession()) {
+      showToast("Entre em uma conta para salvar alterações da biblioteca na nuvem.");
+      return;
+    }
     writeLocalObject(LIBRARY_FOLDERS_KEY, folders);
+    void syncPlayerPreferences().catch((error) => showToast(`A organização não sincronizou: ${error.message}`));
   }
 
   function getMemoryBoard() {
@@ -63,7 +69,39 @@
   }
 
   function saveMemoryBoard(board) {
+    if (!window.EcoCloud.isConfigured() || !window.EcoCloud.hasSession()) {
+      showToast("Entre em uma conta para salvar alterações do quadro na nuvem.");
+      return;
+    }
     writeLocalObject(MEMORY_BOARD_KEY, board);
+    void syncPlayerPreferences().catch((error) => showToast(`O quadro não sincronizou: ${error.message}`));
+  }
+
+  async function syncPlayerPreferences() {
+    if (!window.EcoCloud.isConfigured() || !window.EcoCloud.hasSession()) return;
+    await window.EcoCloud.savePlayerPreferences({
+      folders: getLibraryFolders(),
+      board: getMemoryBoard()
+    });
+  }
+
+  async function syncLocalPlayerDataToCloud() {
+    const localCopies = await databaseRequest("readonly", (store) => store.getAll(), PLAYER_LIBRARY_STORE);
+    const remoteCopies = await window.EcoCloud.getPlayerLibrary();
+    const remoteCodes = new Set(remoteCopies.map((copy) => copy.code));
+    for (const copy of localCopies) {
+      if (!remoteCodes.has(copy.code)) await window.EcoCloud.archiveSession(copy);
+    }
+
+    const preferences = await window.EcoCloud.getPlayerPreferences();
+    if (preferences) {
+      localStorage.setItem(LIBRARY_FOLDERS_KEY, JSON.stringify(preferences.folders || [{ id: "geral", name: "Memórias gerais" }]));
+      localStorage.setItem(MEMORY_BOARD_KEY, JSON.stringify(preferences.board || { nodes: {}, connections: [] }));
+    } else {
+      await syncPlayerPreferences();
+    }
+    await renderPlayerLibrary();
+    await updatePlayerLibraryCount();
   }
 
   function showToast(message) {
@@ -122,23 +160,83 @@
     });
   }
 
-  const getAllSessions = () => databaseRequest("readonly", (store) => store.getAll());
-  const getSession = (id) => databaseRequest("readonly", (store) => store.get(id));
-  const putSession = (session) => databaseRequest("readwrite", (store) => store.put(session));
-  const deleteSession = (id) => databaseRequest("readwrite", (store) => store.delete(id));
-  const getAllPlayerCopies = () => databaseRequest("readonly", (store) => store.getAll(), PLAYER_LIBRARY_STORE);
-  const getPlayerCopy = (code) => databaseRequest("readonly", (store) => store.get(code), PLAYER_LIBRARY_STORE);
-  const putPlayerCopy = (session) => databaseRequest("readwrite", (store) => store.put(session), PLAYER_LIBRARY_STORE);
-  const countPlayerCopies = () => databaseRequest("readonly", (store) => store.count(), PLAYER_LIBRARY_STORE);
+  const getAllLocalSessions = () => databaseRequest("readonly", (store) => store.getAll());
+  const getAllLocalSessionKeys = () => databaseRequest("readonly", (store) => store.getAllKeys());
+  const getLocalSessionById = (id) => databaseRequest("readonly", (store) => store.get(id));
+  const getAllSessions = () => window.EcoCloud.isConfigured() && window.EcoCloud.hasSession()
+    ? window.EcoCloud.getOwnSessions()
+    : getAllLocalSessions();
+  const getSession = (id) => window.EcoCloud.isConfigured() && window.EcoCloud.hasSession()
+    ? window.EcoCloud.getOwnSession(id)
+    : databaseRequest("readonly", (store) => store.get(id));
+  const deleteSession = (id) => window.EcoCloud.deleteOwnSession(id);
+
+  function canSyncPlayerLibrary() {
+    return window.EcoCloud.isConfigured() && window.EcoCloud.hasSession();
+  }
+
+  function playerCopyFromCloud(row) {
+    return {
+      code: row.code,
+      title: row.title,
+      description: row.description || "",
+      audioName: row.audio_name || "",
+      videoName: row.video_name || "",
+      favorite: row.favorite,
+      folderId: row.folder_id,
+      libraryOrder: row.library_order,
+      unlockedAt: row.unlocked_at,
+      cloud: true
+    };
+  }
+
+  async function getAllPlayerCopies() {
+    if (window.EcoCloud.isConfigured() && window.EcoCloud.hasSession()) {
+      return (await window.EcoCloud.getPlayerLibrary()).map(playerCopyFromCloud);
+    }
+    return databaseRequest("readonly", (store) => store.getAll(), PLAYER_LIBRARY_STORE);
+  }
+
+  async function getPlayerCopy(code) {
+    if (window.EcoCloud.isConfigured() && window.EcoCloud.hasSession()) {
+      const row = await window.EcoCloud.getPlayerLibraryItem(code);
+      return row ? playerCopyFromCloud(row) : null;
+    }
+    return databaseRequest("readonly", (store) => store.get(code), PLAYER_LIBRARY_STORE);
+  }
+
+  async function putPlayerCopy(session) {
+    if (!canSyncPlayerLibrary()) throw new Error("Entre em uma conta para salvar a biblioteca na nuvem.");
+    return window.EcoCloud.archiveSession(session);
+  }
+
+  async function countPlayerCopies() {
+    return (await getAllPlayerCopies()).length;
+  }
+
+  async function isMasterAuthenticated() {
+    if (!window.EcoCloud.isConfigured()) return sessionStorage.getItem(MASTER_FLAG) === "true";
+    if (!window.EcoCloud.hasSession()) return false;
+    try {
+      return await window.EcoCloud.isMaster();
+    } catch (error) {
+      $("loginError").textContent = `Não foi possível verificar a conta do Mestre: ${error.message}`;
+      $("loginError").hidden = false;
+      return false;
+    }
+  }
 
   async function archiveUnlockedSession(session) {
+    if (!canSyncPlayerLibrary()) return false;
     const existing = await getPlayerCopy(session.code);
     const now = new Date().toISOString();
-    await putPlayerCopy({
+    const copy = {
       ...session,
       unlockedAt: existing?.unlockedAt || now,
       lastOpenedAt: now
-    });
+    };
+    await putPlayerCopy(copy);
+    return true;
   }
 
   function releaseMedia() {
@@ -170,17 +268,19 @@
   async function route() {
     const hash = location.hash;
     if (hash === "#admin") {
-      if (sessionStorage.getItem(MASTER_FLAG) === "true") {
+      if (await isMasterAuthenticated()) {
         showView("adminView");
         await renderSessionList();
       } else {
         showView("loginView");
-        $("masterPassword").focus();
+        if (window.EcoCloud.isConfigured()) $("masterEmail").focus();
+        else $("masterPassword").focus();
       }
       return;
     }
     if (hash === "#library") {
       showView("playerLibraryView");
+      await updatePlayerCloudPanel();
       await renderPlayerLibrary();
       return;
     }
@@ -191,7 +291,7 @@
     }
     const previewMatch = hash.match(/^#preview=([A-Za-z0-9]{6,8})$/);
     if (previewMatch) {
-      if (sessionStorage.getItem(MASTER_FLAG) !== "true") {
+      if (!await isMasterAuthenticated()) {
         showNotFound("Somente o Mestre pode abrir uma prévia privada.");
         return;
       }
@@ -209,7 +309,7 @@
     }
     if (hash.startsWith("#created=")) {
       const code = hash.slice("#created=".length);
-      if (/^[A-Z0-9]{6,8}$/.test(code) && sessionStorage.getItem(MASTER_FLAG) === "true") {
+      if (/^[A-Z0-9]{6,8}$/.test(code) && await isMasterAuthenticated()) {
         $("successCode").textContent = code;
         $("copyStatus").textContent = "";
         showView("successView");
@@ -231,15 +331,18 @@
   }
 
   function randomCode() {
-    const values = new Uint8Array(7);
+    const values = new Uint8Array(8);
     crypto.getRandomValues(values);
     return Array.from(values, (value) => CODE_ALPHABET[value % CODE_ALPHABET.length]).join("");
   }
 
   async function uniqueCode() {
+    const codes = window.EcoCloud.isConfigured() && window.EcoCloud.hasSession()
+      ? await window.EcoCloud.listSessionCodes()
+      : new Set((await getAllLocalSessions()).map((session) => session.code));
     for (let attempt = 0; attempt < 20; attempt++) {
       const code = randomCode();
-      if (!await databaseRequest("readonly", (store) => store.index("code").get(code))) return code;
+      if (!codes.has(code)) return code;
     }
     throw new Error("Não foi possível gerar um código disponível. Tente novamente.");
   }
@@ -303,8 +406,15 @@
     const audio = $("audioInput").files[0] || null;
     const video = $("videoInput").files[0] || null;
     const id = $("editId").value;
-    $("saveSessionButton").disabled = true;
+    const saveButton = $("saveSessionButton");
+    const originalButtonText = saveButton.textContent;
+    let savedSuccessfully = false;
+    saveButton.disabled = true;
     try {
+      if (!window.EcoCloud.isConfigured()) {
+        throw new Error("Salvar está bloqueado até configurar a nuvem. As sessões antigas permanecem disponíveis para consulta.");
+      }
+      if (!await isMasterAuthenticated()) throw new Error("Entre na conta autorizada do Mestre para salvar na nuvem.");
       validFile(audio, "audio");
       validFile(video, "video");
       const title = $("titleInput").value.trim();
@@ -314,25 +424,38 @@
 
       const existing = id ? await getSession(id) : null;
       if (id && !existing) throw new Error("Esta memória não existe mais. Atualize a lista e tente novamente.");
-      const savedAudio = audio || (removeAudioOnSave ? null : existing?.audio) || null;
-      const savedVideo = video || (removeVideoOnSave ? null : existing?.video) || null;
-      if (!savedAudio && !savedVideo) {
-        throw new Error("Envie pelo menos um arquivo de áudio ou vídeo.");
-      }
       const session = {
         id: existing?.id || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${randomCode()}`),
         code: existing?.code || await uniqueCode(),
         title,
         description,
         story,
-        audio: savedAudio,
-        audioName: audio?.name || (savedAudio ? existing?.audioName || "" : ""),
-        video: savedVideo,
-        videoName: video?.name || (savedVideo ? existing?.videoName || "" : ""),
+        audio: audio || existing?.audio || null,
+        audioPath: existing?.audioPath || null,
+        audioName: audio?.name || (existing?.audioPath || existing?.audio ? existing?.audioName || "" : ""),
+        video: video || existing?.video || null,
+        videoPath: existing?.videoPath || null,
+        videoName: video?.name || (existing?.videoPath || existing?.video ? existing?.videoName || "" : ""),
         createdAt: existing?.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
-      await putSession(session);
+      await window.EcoCloud.saveOwnSession(session, {
+        audioFile: audio,
+        audioName: audio?.name || session.audioName,
+        videoFile: video,
+        videoName: video?.name || session.videoName,
+        existingAudioPath: existing?.audioPath,
+        existingVideoPath: existing?.videoPath,
+        removeAudio: removeAudioOnSave,
+        removeVideo: removeVideoOnSave,
+        onAudioProgress: (loaded, total) => {
+          saveButton.textContent = `Enviando áudio ${Math.floor(loaded / total * 100)}%`;
+        },
+        onVideoProgress: (loaded, total) => {
+          saveButton.textContent = `Enviando vídeo ${Math.floor(loaded / total * 100)}%`;
+        }
+      });
+      savedSuccessfully = true;
       resetForm();
       await renderSessionList();
       location.hash = `created=${session.code}`;
@@ -340,7 +463,8 @@
       error.textContent = caught.message || "Não foi possível salvar a sessão.";
       error.hidden = false;
     } finally {
-      $("saveSessionButton").disabled = false;
+      saveButton.disabled = false;
+      if (!savedSuccessfully) saveButton.textContent = originalButtonText;
     }
   }
 
@@ -358,18 +482,27 @@
     const root = $("sessionList");
     root.replaceChildren();
     try {
-      const sessions = (await getAllSessions()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      $("sessionCount").textContent = String(sessions.length);
+      const allSessions = (await getAllSessions()).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+      const activeSessions = allSessions.filter((session) => !session.deletedAt);
+      const deletedSessions = allSessions.filter((session) => session.deletedAt);
+      const sessions = showingTrash ? deletedSessions : activeSessions;
+      $("sessionCount").textContent = String(activeSessions.length);
+      const trashButton = $("showTrashButton");
+      trashButton.hidden = !window.EcoCloud.isConfigured();
+      trashButton.textContent = showingTrash ? "Voltar às memórias" : `Lixeira (${deletedSessions.length})`;
+      trashButton.disabled = !showingTrash && deletedSessions.length === 0;
       if (!sessions.length) {
         const empty = document.createElement("div");
         empty.className = "empty-list";
-        empty.textContent = "Nenhuma memória ainda. Sua primeira crônica começa ao lado.";
+        empty.textContent = showingTrash
+          ? "A lixeira está vazia."
+          : "Nenhuma memória ainda. Sua primeira crônica começa ao lado.";
         root.appendChild(empty);
         return;
       }
       for (const session of sessions) {
         const card = document.createElement("article");
-        card.className = "session-card";
+        card.className = session.deletedAt ? "session-card is-deleted" : "session-card";
         const head = document.createElement("div");
         head.className = "session-card-head";
         const title = document.createElement("h3");
@@ -382,15 +515,29 @@
         code.textContent = `⌘  ${session.code}`;
         const meta = document.createElement("div");
         meta.className = "session-meta";
-        meta.textContent = `${session.audio ? "♫ Áudio" : ""}${session.audio && session.video ? " · " : ""}${session.video ? "▷ Vídeo" : ""}`;
+        const hasAudio = Boolean(session.audio || session.audioPath);
+        const hasVideo = Boolean(session.video || session.videoPath);
+        meta.textContent = `${hasAudio ? "♫ Áudio" : ""}${hasAudio && hasVideo ? " · " : ""}${hasVideo ? "▷ Vídeo" : ""}`;
         const actions = document.createElement("div");
         actions.className = "session-actions";
-        actions.append(
-          makeButton("▢ Copiar código", "copy", session.id),
-          makeButton("Abrir", "open", session.id),
-          makeButton("Editar", "edit", session.id),
-          makeButton("Excluir", "delete", session.id, "delete-button")
-        );
+        if (session.deletedAt) {
+          actions.append(
+            makeButton("Restaurar", "restore", session.id),
+            ...(window.EcoCloud.isConfigured()
+              ? [makeButton("Versão anterior", "restore-version", session.id)]
+              : [])
+          );
+        } else {
+          actions.append(makeButton("▢ Copiar código", "copy", session.id));
+          actions.append(makeButton("Abrir", "open", session.id));
+          if (window.EcoCloud.isConfigured()) {
+            actions.append(
+              makeButton("Editar", "edit", session.id),
+              makeButton("Mover para lixeira", "delete", session.id, "delete-button"),
+              makeButton("Versão anterior", "restore-version", session.id)
+            );
+          }
+        }
         card.append(head, description, code, meta, actions);
         root.appendChild(card);
       }
@@ -430,7 +577,7 @@
         const title = document.createElement("h2");
         title.textContent = folder.name;
         heading.appendChild(title);
-        if (!["favoritas", "geral"].includes(folder.id)) {
+        if (canSyncPlayerLibrary() && !["favoritas", "geral"].includes(folder.id)) {
           const remove = makeButton("Excluir pasta", "delete-folder", folder.id, "folder-action");
           heading.appendChild(remove);
         }
@@ -463,7 +610,8 @@
   function createLibraryCard(session, index) {
     const card = document.createElement("article");
     card.className = "player-library-card";
-    card.draggable = true;
+    const canManage = canSyncPlayerLibrary();
+    card.draggable = canManage;
     card.dataset.code = session.code;
     card.dataset.libraryIndex = String(index);
     const title = document.createElement("h2");
@@ -479,12 +627,17 @@
     date.textContent = `Desvendada em ${Number.isNaN(unlockedDate.getTime()) ? "data desconhecida" : unlockedDate.toLocaleDateString("pt-BR")}`;
     const media = document.createElement("p");
     media.className = "library-card-meta";
-    media.textContent = `${session.audio ? "♫ Áudio" : ""}${session.audio && session.video ? " · " : ""}${session.video ? "▷ Vídeo" : ""}`;
+    const hasAudio = Boolean(session.audio || session.audioPath || session.audioName);
+    const hasVideo = Boolean(session.video || session.videoPath || session.videoName);
+    media.textContent = `${hasAudio ? "♫ Áudio" : ""}${hasAudio && hasVideo ? " · " : ""}${hasVideo ? "▷ Vídeo" : ""}`;
     const actions = document.createElement("div");
     actions.className = "library-card-actions";
-    const favorite = makeButton(session.favorite ? "★ Favorita" : "☆ Favoritar", "favorite", session.code, session.favorite ? "favorite-button is-favorite" : "favorite-button");
     const listen = makeButton("▶  Ouvir novamente", "listen", session.code, "gold-button library-play");
-    actions.append(favorite, listen);
+    if (canManage) {
+      const favorite = makeButton(session.favorite ? "★ Favorita" : "☆ Favoritar", "favorite", session.code, session.favorite ? "favorite-button is-favorite" : "favorite-button");
+      actions.append(favorite);
+    }
+    actions.append(listen);
     card.append(title, description, code, date, media, actions);
     card.addEventListener("dragstart", (event) => {
       event.dataTransfer.effectAllowed = "move";
@@ -510,16 +663,21 @@
 
   async function moveLibraryCard(code, folderId, targetIndex) {
     if (!code) return;
-    const session = await getPlayerCopy(code);
-    if (!session) return;
-    if (folderId === "favoritas") session.favorite = true;
-    else {
-      session.folderId = folderId === "geral" ? "geral" : folderId;
+    if (!canSyncPlayerLibrary()) return;
+    try {
+      const session = await getPlayerCopy(code);
+      if (!session) return;
+      if (folderId === "favoritas") session.favorite = true;
+      else {
+        session.folderId = folderId === "geral" ? "geral" : folderId;
+      }
+      session.libraryOrder = targetIndex;
+      await putPlayerCopy(session);
+      await renderPlayerLibrary();
+      showToast("Memória organizada.");
+    } catch (error) {
+      showToast(`A biblioteca não foi atualizada: ${error.message}`);
     }
-    session.libraryOrder = targetIndex;
-    await putPlayerCopy(session);
-    await renderPlayerLibrary();
-    showToast("Memória organizada.");
   }
 
   async function updatePlayerLibraryCount() {
@@ -535,6 +693,10 @@
     if (!button) return;
     if (button.dataset.action === "listen") {
       location.hash = `saved=${button.dataset.id}`;
+      return;
+    }
+    if (!canSyncPlayerLibrary()) {
+      showToast("Entre em uma conta para alterar sua biblioteca sincronizada.");
       return;
     }
     if (button.dataset.action === "favorite") {
@@ -573,8 +735,8 @@
     $("storyInput").value = session.story;
     $("audioInput").value = "";
     $("videoInput").value = "";
-    editingHasAudio = Boolean(session.audio);
-    editingHasVideo = Boolean(session.video);
+    editingHasAudio = Boolean(session.audio || session.audioPath);
+    editingHasVideo = Boolean(session.video || session.videoPath);
     editingAudioName = session.audioName || "";
     editingVideoName = session.videoName || "";
     removeAudioOnSave = false;
@@ -603,11 +765,25 @@
       } else if (action === "edit") {
         await editSession(id);
       } else if (action === "delete") {
-        if (!window.confirm(`Excluir “${session.title}” e seus arquivos? Esta ação não pode ser desfeita.`)) return;
+        const message = window.EcoCloud.isConfigured()
+          ? `Mover “${session.title}” para a lixeira? A mídia será mantida e poderá ser restaurada.`
+          : `Excluir “${session.title}” e seus arquivos? Esta ação não pode ser desfeita.`;
+        if (!window.confirm(message)) return;
         await deleteSession(id);
         await renderSessionList();
         if ($("editId").value === id) resetForm();
-        showToast("Memória removida do grimório.");
+        showToast(window.EcoCloud.isConfigured() ? "Memória movida para a lixeira; os arquivos foram preservados." : "Memória removida do grimório.");
+      } else if (action === "restore") {
+        await window.EcoCloud.restoreOwnSession(id);
+        showingTrash = false;
+        await renderSessionList();
+        showToast("Memória restaurada.");
+      } else if (action === "restore-version") {
+        if (!window.confirm(`Restaurar a versão anterior de “${session.title}”? A versão atual será preservada no histórico.`)) return;
+        await window.EcoCloud.restoreLastSession(id);
+        showingTrash = false;
+        await renderSessionList();
+        showToast("Versão anterior restaurada. A versão substituída continua no histórico.");
       }
     } catch (error) {
       showToast(error.message || "Não foi possível completar a operação.");
@@ -633,22 +809,22 @@
     media.className = "media-stack";
     let video = null;
     let audio = null;
-    if (session.video) {
+    const videoSource = resolveMediaSource(session.video);
+    const audioSource = resolveMediaSource(session.audio);
+    if (videoSource) {
       video = document.createElement("video");
       video.className = "session-video";
       video.playsInline = true;
       video.preload = "metadata";
-      video.src = URL.createObjectURL(session.video);
-      objectUrls.push(video.src);
+      video.src = videoSource;
       video.setAttribute("aria-label", `Vídeo da sessão ${session.title}`);
       media.appendChild(video);
     }
-    if (session.audio) {
+    if (audioSource) {
       audio = document.createElement("audio");
       audio.className = "audio-native";
       audio.preload = "metadata";
-      audio.src = URL.createObjectURL(session.audio);
-      objectUrls.push(audio.src);
+      audio.src = audioSource;
       audio.setAttribute("aria-label", `Áudio da sessão ${session.title}`);
       const player = document.createElement("div");
       player.className = "audio-player";
@@ -687,6 +863,15 @@
     body.append(storyColumn, aside);
     card.append(head, media, body);
     return { card, audio, video };
+  }
+
+  function resolveMediaSource(media) {
+    if (media instanceof Blob) {
+      const url = URL.createObjectURL(media);
+      objectUrls.push(url);
+      return url;
+    }
+    return typeof media === "string" ? media : null;
   }
 
   function formatTime(seconds) {
@@ -799,11 +984,22 @@
     content.replaceChildren();
     try {
       let session;
-      if (fromLibrary) {
+      if (window.EcoCloud.isConfigured()) {
+        try {
+          session = await window.EcoCloud.unlockSession(code);
+        } catch (error) {
+          if (error.status !== 404) throw error;
+        }
+      }
+      if (!session && fromLibrary) {
         session = await getPlayerCopy(code);
-      } else {
-        session = (await getAllSessions()).find((item) => item.code === code);
+      }
+      if (!session && !window.EcoCloud.isConfigured()) {
+        session = (await getAllLocalSessions()).find((item) => item.code === code);
         if (!session) session = await getPlayerCopy(code);
+      }
+      if (!session && window.EcoCloud.isConfigured() && await isMasterAuthenticated()) {
+        session = (await getAllLocalSessions()).find((item) => item.code === code);
       }
       if (!session) {
         showNotFound("Esta memória não existe neste arquivo. Confira o código com o Mestre.");
@@ -811,8 +1007,12 @@
       }
       if (archive) {
         try {
-          await archiveUnlockedSession(session);
-          showToast("Memória desvendada e guardada na sua biblioteca.");
+          const synced = await archiveUnlockedSession(session);
+          showToast(synced
+            ? "Memória salva na biblioteca sincronizada."
+            : window.EcoCloud.isConfigured()
+              ? "Memória aberta, mas não salva. Entre/crie uma conta na biblioteca para sincronizar."
+              : "Memória aberta, mas não salva: a nuvem ainda não foi configurada.");
           void updatePlayerLibraryCount();
         } catch (error) {
           showToast(`A memória abriu, mas não pôde ser guardada: ${error.message}`);
@@ -899,10 +1099,14 @@
     $("boardTabButton").classList.toggle("active", board);
     $("libraryTabButton").setAttribute("aria-selected", String(!board));
     $("boardTabButton").setAttribute("aria-selected", String(board));
-    if (board) void renderMemoryBoard();
+    if (board) void renderMemoryBoard().catch((error) => showToast(`O quadro não pôde ser aberto: ${error.message}`));
   }
 
   async function addLibraryFolder() {
+    if (!canSyncPlayerLibrary()) {
+      showToast("Entre em uma conta para criar pastas sincronizadas.");
+      return;
+    }
     const name = window.prompt("Nome da nova pasta:");
     const trimmed = name?.trim();
     if (!trimmed) return;
@@ -974,6 +1178,7 @@
   }
 
   function setupBoardNodeDrag(node, board, sessions) {
+    if (!canSyncPlayerLibrary()) return;
     let dragging = false;
     let startX = 0;
     let startY = 0;
@@ -1011,11 +1216,15 @@
         y: parseFloat(node.style.top)
       };
       saveMemoryBoard(boardState);
-      void renderMemoryBoard();
+      void renderMemoryBoard().catch((error) => showToast(`O quadro não pôde ser aberto: ${error.message}`));
     });
   }
 
   async function addMemoryConnection() {
+    if (!canSyncPlayerLibrary()) {
+      showToast("Entre em uma conta para salvar conexões na nuvem.");
+      return;
+    }
     const from = $("connectionFrom").value;
     const to = $("connectionTo").value;
     if (!from || !to) {
@@ -1100,15 +1309,156 @@
     }
   }
 
+  function configureCloudUi() {
+    const configured = window.EcoCloud.isConfigured();
+    $("localOnlyBanner").hidden = configured;
+    $("saveSessionButton").disabled = !configured;
+    $("masterEmailField").hidden = !configured;
+    $("masterEmail").required = configured;
+    $("masterEmail").disabled = !configured;
+    $("masterPassword").previousElementSibling.textContent = configured ? "SENHA DA CONTA" : "SENHA DO MESTRE";
+    $("masterLoginNote").textContent = configured
+      ? "Acesse com a conta do Mestre cadastrada no Supabase."
+      : "A senha local inicial é 1324. Configure o Supabase para sincronizar os dados na nuvem.";
+    $("playerCloudPanel").hidden = !configured;
+    $("importLocalButton").hidden = !configured;
+    $("showTrashButton").hidden = !configured;
+    $("adminStorageNote").textContent = configured
+      ? "Sessões e mídias ficam na nuvem; alterações anteriores são preservadas no histórico e a lixeira não apaga os arquivos."
+      : "Modo somente leitura: sessões antigas continuam acessíveis, mas salvar e excluir estão bloqueados até configurar a nuvem.";
+    $("playerStorageNote").textContent = configured
+      ? "Entre/crie uma conta para sincronizar a biblioteca, favoritos, pastas e quadro entre dispositivos. Sem conta, a biblioteca fica neste navegador."
+      : "Modo somente leitura até configurar a nuvem; sessões antigas podem ser abertas, mas não serão salvas novamente neste navegador.";
+    setPlayerLibraryControls(false);
+  }
+
+  function setPlayerLibraryControls(enabled) {
+    $("addFolderButton").disabled = !enabled;
+    $("addConnectionButton").disabled = !enabled;
+    $("connectionFrom").disabled = !enabled;
+    $("connectionTo").disabled = !enabled;
+    $("connectionLabel").disabled = !enabled;
+  }
+
+  async function updatePlayerCloudPanel() {
+    if (!window.EcoCloud.isConfigured()) return;
+    const credentials = $("playerCredentials");
+    const logout = $("playerLogoutButton");
+    const message = $("playerCloudMessage");
+    $("playerAuthError").hidden = true;
+    if (!window.EcoCloud.hasSession()) {
+      credentials.hidden = false;
+      logout.hidden = true;
+      message.textContent = "Entre ou crie uma conta para sincronizar sua biblioteca entre dispositivos.";
+      setPlayerLibraryControls(false);
+      return;
+    }
+    try {
+      const user = await window.EcoCloud.getUser();
+      credentials.hidden = true;
+      logout.hidden = false;
+      message.textContent = `Biblioteca sincronizada na conta ${user.email}.`;
+      setPlayerLibraryControls(true);
+    } catch (error) {
+      credentials.hidden = false;
+      logout.hidden = true;
+      setPlayerLibraryControls(false);
+      $("playerAuthError").textContent = error.message;
+      $("playerAuthError").hidden = false;
+    }
+  }
+
+  async function migrateLocalSessionsToCloud() {
+    const button = $("importLocalButton");
+    const status = $("migrationStatus");
+    const sessionKeys = await getAllLocalSessionKeys();
+    if (!sessionKeys.length) {
+      status.textContent = "Não há sessões locais neste endereço. Abra o preview do Codespaces onde elas foram criadas e execute a importação lá.";
+      status.hidden = false;
+      return;
+    }
+    if (!window.confirm(`Foram encontradas ${sessionKeys.length} sessões locais. Importá-las para a nuvem? As cópias locais não serão apagadas.`)) return;
+
+    button.disabled = true;
+    status.hidden = false;
+    let imported = 0;
+    let skipped = 0;
+    const failures = [];
+    try {
+      const existingCodes = await window.EcoCloud.listSessionCodes();
+      for (const [index, key] of sessionKeys.entries()) {
+        button.textContent = `Importando ${index + 1}/${sessionKeys.length}…`;
+        const session = await getLocalSessionById(key);
+        if (!session || session.deletedAt) {
+          skipped++;
+          continue;
+        }
+        if (existingCodes.has(session.code)) {
+          skipped++;
+          continue;
+        }
+        try {
+          await window.EcoCloud.migrateSession(session);
+          existingCodes.add(session.code);
+          imported++;
+        } catch (error) {
+          failures.push(`${session.code}: ${error.message}`);
+        }
+      }
+      await renderSessionList();
+      const summary = `${imported} importada(s), ${skipped} já existente(s), ${failures.length} falha(s). As originais locais foram mantidas.`;
+      status.textContent = failures.length ? `${summary} Erros: ${failures.slice(0, 3).join(" | ")}` : summary;
+      showToast(failures.length ? "Importação concluída com falhas; veja os detalhes na lista." : "Importação concluída; as cópias locais continuam intactas.");
+    } catch (error) {
+      status.textContent = `A importação foi interrompida: ${error.message}. As cópias locais foram mantidas.`;
+      throw error;
+    } finally {
+      button.disabled = false;
+      button.textContent = "Importar dados deste navegador";
+    }
+  }
+
+  async function initPlayerAuth(signUp = false) {
+    const error = $("playerAuthError");
+    error.hidden = true;
+    if (!$("playerAuthForm").reportValidity()) return;
+    try {
+      const email = $("playerEmail").value.trim();
+      const password = $("playerPassword").value;
+      if (signUp) {
+        const result = await window.EcoCloud.signUp(email, password);
+        if (!result.session) {
+          $("playerCloudMessage").textContent = "Conta criada. Confirme o e-mail enviado e depois entre para sincronizar.";
+          return;
+        }
+      } else {
+        await window.EcoCloud.signIn(email, password);
+      }
+      await syncLocalPlayerDataToCloud();
+      await updatePlayerCloudPanel();
+      showToast("Biblioteca sincronizada com a nuvem.");
+    } catch (caught) {
+      error.textContent = caught.message || "Não foi possível acessar a conta.";
+      error.hidden = false;
+    }
+  }
+
   function init() {
+    configureCloudUi();
     $("masterLink").addEventListener("click", () => { location.hash = "admin"; });
     $("homeLibraryLink").addEventListener("click", () => { location.hash = "library"; });
     $("topLibraryLink").addEventListener("click", () => { location.hash = "library"; });
-    $("playerLibraryList").addEventListener("click", playerLibraryAction);
+    $("playerLibraryList").addEventListener("click", (event) => {
+      void playerLibraryAction(event).catch((error) => showToast(`A biblioteca não foi atualizada: ${error.message}`));
+    });
     $("libraryTabButton").addEventListener("click", () => setLibraryTab("library"));
     $("boardTabButton").addEventListener("click", () => setLibraryTab("board"));
-    $("addFolderButton").addEventListener("click", () => { void addLibraryFolder(); });
-    $("addConnectionButton").addEventListener("click", () => { void addMemoryConnection(); });
+    $("addFolderButton").addEventListener("click", () => {
+      void addLibraryFolder().catch((error) => showToast(`A pasta não pôde ser salva: ${error.message}`));
+    });
+    $("addConnectionButton").addEventListener("click", () => {
+      void addMemoryConnection().catch((error) => showToast(`A conexão não pôde ser salva: ${error.message}`));
+    });
     $("playerLibraryList").addEventListener("dragover", (event) => {
       const folder = event.target.closest(".library-folder");
       if (!folder) return;
@@ -1139,18 +1489,60 @@
     $("sessionCode").addEventListener("input", (event) => {
       event.target.value = event.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase();
     });
-    $("loginForm").addEventListener("submit", (event) => {
+    $("loginForm").addEventListener("submit", async (event) => {
       event.preventDefault();
-      if ($("masterPassword").value !== MASTER_PASSWORD) {
-        $("loginError").hidden = false;
-        $("masterPassword").select();
-        return;
-      }
-      sessionStorage.setItem(MASTER_FLAG, "true");
       $("loginError").hidden = true;
-      $("masterPassword").value = "";
-      if (location.hash === "#admin") void route();
-      else location.hash = "admin";
+      try {
+        if (window.EcoCloud.isConfigured()) {
+          await window.EcoCloud.signIn($("masterEmail").value.trim(), $("masterPassword").value);
+          if (!await window.EcoCloud.isMaster()) {
+            $("loginError").textContent = "Esta conta não está autorizada como Mestre. Peça ao administrador para cadastrá-la no Supabase.";
+            $("loginError").hidden = false;
+            return;
+          }
+        } else {
+          if ($("masterPassword").value !== MASTER_PASSWORD) {
+            $("loginError").textContent = "Essa senha não abriu o portal. Tente novamente.";
+            $("loginError").hidden = false;
+            $("masterPassword").select();
+            return;
+          }
+          sessionStorage.setItem(MASTER_FLAG, "true");
+        }
+        $("masterPassword").value = "";
+        if (location.hash === "#admin") void route();
+        else location.hash = "admin";
+      } catch (error) {
+        $("loginError").textContent = error.message || "Não foi possível entrar.";
+        $("loginError").hidden = false;
+      }
+    });
+    $("playerAuthForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      void initPlayerAuth(false);
+    });
+    $("playerSignUpButton").addEventListener("click", () => { void initPlayerAuth(true); });
+    $("playerLogoutButton").addEventListener("click", async () => {
+      try {
+        await window.EcoCloud.signOut();
+        await updatePlayerCloudPanel();
+        await renderPlayerLibrary();
+        showToast("Conta desconectada.");
+      } catch (error) {
+        $("playerAuthError").textContent = error.message;
+        $("playerAuthError").hidden = false;
+      }
+    });
+    $("importLocalButton").addEventListener("click", () => {
+      void migrateLocalSessionsToCloud().catch((error) => {
+        $("migrationStatus").textContent = `Não foi possível importar as sessões: ${error.message}`;
+        $("migrationStatus").hidden = false;
+        showToast("A importação não foi concluída; as cópias locais foram mantidas.");
+      });
+    });
+    $("showTrashButton").addEventListener("click", () => {
+      showingTrash = !showingTrash;
+      void renderSessionList();
     });
     $("sessionForm").addEventListener("submit", saveSession);
     $("audioInput").addEventListener("change", () => updateMediaInput("audio"));
@@ -1159,10 +1551,16 @@
     $("removeVideoButton").addEventListener("click", () => toggleMediaRemoval("video"));
     $("sessionList").addEventListener("click", sessionAction);
     $("cancelEditButton").addEventListener("click", resetForm);
-    $("logoutButton").addEventListener("click", () => {
+    $("logoutButton").addEventListener("click", async () => {
       sessionStorage.removeItem(MASTER_FLAG);
-      resetForm();
-      location.hash = "";
+      try {
+        if (window.EcoCloud.isConfigured()) await window.EcoCloud.signOut();
+      } catch (error) {
+        showToast(`A sessão local foi encerrada, mas o logout remoto falhou: ${error.message}`);
+      } finally {
+        resetForm();
+        location.hash = "";
+      }
     });
     $("successDashboardButton").addEventListener("click", () => { location.hash = "admin"; });
     $("successHomeButton").addEventListener("click", () => { location.hash = ""; });
