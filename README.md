@@ -4,6 +4,14 @@ Um **estúdio musical online gratuito para criar trilhas originais de RPG**, com
 
 > Projeto independente de fãs. Não é afiliado a Toby Fox, DELTARUNE ou seus distribuidores. As músicas de exemplo foram compostas para este projeto, sem uso de gravações, sprites ou faixas oficiais.
 
+## Eco do Mestre — sessões narrativas
+
+Abra [`eco.html`](./eco.html) ou use o botão **Eco do Mestre** no menu. O Mestre entra em **Área do Mestre** com a senha inicial `1324` (altere `MASTER_PASSWORD` em `eco.js`), cria sessões com narrativa e áudio, vídeo ou ambos, e compartilha o código gerado. Jogadores informam esse código para abrir o player. Parágrafos iniciados com um horário (`01:24 texto`) são destacados durante a reprodução. Áudio e vídeo são armazenados localmente pelo navegador.
+
+**Limite importante:** esta versão estática usa IndexedDB e autenticação simples no próprio navegador; não oferece segurança real para dados ou senha e não sincroniza sessões entre dispositivos. Mestre e jogadores precisam usar o mesmo navegador/dispositivo para abrir as relíquias. Para compartilhar sessões remotamente com segurança, publique um backend com autenticação e armazenamento de mídia.
+
+Arquivos do Eco: `eco.html` (interface), `eco.css` (tema responsivo) e `eco.js` (administração, armazenamento e reprodução).
+
 ## Estúdio V5 — edição avançada, arranjos e MIDI
 
 A versão atual introduz ferramentas inspiradas no fluxo de trabalho dos editores MIDI clássicos (em especial o piano roll e as teclas de atalho do LMMS) e no uso de motivos recorrentes em RPGs. Todas as sugestões musicais geradas pelo aplicativo são originais.

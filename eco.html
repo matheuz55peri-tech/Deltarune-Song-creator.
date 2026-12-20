@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100e13">
   <meta name="description" content="Crie e compartilhe sessões narrativas de RPG com áudio, vídeo e texto no Eco do Mestre.">
-  <title>Eco do Mestre — Relíquias Sonoras</title>
+  <title>Eco do Mestre — Memórias Sonoras</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="eco.css?v=5">
-  <script defer src="eco.js?v=5"></script>
+  <link rel="stylesheet" href="eco.css?v=6">
+  <script defer src="eco.js?v=6"></script>
 </head>
 <body>
   <div class="mist mist-one" aria-hidden="true"></div>
@@ -18,54 +18,65 @@
   <header class="topbar">
     <a class="wordmark" href="eco.html" aria-label="Eco do Mestre — início">
       <span class="wordmark-icon" aria-hidden="true">✧</span>
-      <span><strong>ECO DO MESTRE</strong><small>RELÍQUIAS SONORAS</small></span>
+      <span><strong>ECO DO MESTRE</strong><small>MEMÓRIAS SONORAS</small></span>
     </a>
     <nav aria-label="Navegação principal">
-      <a class="quiet-link" href="index.html">♫ Estúdio de música</a>
       <button class="master-link" id="masterLink" type="button">✦ Área do Mestre</button>
+      <button class="master-link" id="topLibraryLink" type="button">◈ Biblioteca</button>
     </nav>
   </header>
 
   <main>
     <section id="homeView" class="view home-view">
       <div class="hero-copy">
-        <div class="eyebrow"><span></span> CRÔNICAS, SUSSURROS E OUTROS MUNDOS</div>
-        <h1>Há histórias<br>que <em>não se calam.</em></h1>
-        <p>Uma relíquia guarda a voz do seu mundo. Insira o código que o Mestre compartilhou e deixe o eco conduzir a aventura.</p>
+        <div class="eyebrow"><span></span> Histórias perdidas em meio ao falso guia</div>
+        <h1>Visões de mudança<br><em>de um destino incerto</em></h1>
         <form id="codeForm" class="summon-form">
-          <label for="sessionCode">CÓDIGO DA RELÍQUIA</label>
+          <label for="sessionCode">CÓDIGO DA MEMÓRIA</label>
           <div class="code-field">
             <span aria-hidden="true">⌘</span>
             <input id="sessionCode" name="code" maxlength="8" minlength="6" autocomplete="off" placeholder="EX.: DRAGAO7" required>
-            <button type="submit">Invocar relíquia <span aria-hidden="true">↗</span></button>
+            <button type="submit">Desvendar memória <span aria-hidden="true">↗</span></button>
           </div>
           <small>O código foi entregue pelo Mestre da sua campanha?</small>
         </form>
-        <button id="homeLibraryLink" class="library-cta" type="button"><span>◈</span> Minha biblioteca <span id="playerLibraryCount" class="library-count">0</span></button>
+        <button id="homeLibraryLink" class="library-cta" type="button">
+          <span aria-hidden="true">◈</span> Minha biblioteca de memórias
+          <span id="playerLibraryCount" class="library-count">0</span>
+        </button>
         <div class="home-footnote"><span>✦</span> Entre como jogador: apenas o Mestre cria e edita sessões.</div>
-      </div>
-      <div class="relic-art" aria-hidden="true">
-        <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
-        <div class="relic-glow"></div><div class="relic"><span>✧</span></div>
-        <div class="rune rune-one">ᚱ</div><div class="rune rune-two">ᛟ</div>
-        <div class="rune rune-three">ᚷ</div><div class="relic-caption">MEMÓRIAS · PRESERVADAS NO SOM</div>
       </div>
       <div class="home-bottom"><span>01 — UMA VOZ</span><i></i><span>02 — UMA HISTÓRIA</span><i></i><span>03 — O SEU MUNDO</span></div>
     </section>
 
     <section id="playerLibraryView" class="view player-library-view" hidden>
       <a class="back-link" href="eco.html">← Voltar à entrada</a>
-      <div class="section-head"><div><div class="eyebrow">ARQUIVO DOS VIAJANTES</div><h1>Minha biblioteca <em>de ecos.</em></h1></div></div>
-      <p class="library-description">Memórias desvendadas ficam guardadas neste navegador.</p>
-      <div class="library-tabs"><button id="libraryTabButton" class="library-tab active" type="button">◈ Biblioteca</button><button id="boardTabButton" class="library-tab" type="button">⌁ Quadro de conexões</button></div>
-      <div id="libraryTab">
-        <div class="library-toolbar"><span>Arraste as memórias entre as pastas.</span><button id="addFolderButton" class="quiet-button" type="button">＋ Nova pasta</button></div>
+      <div class="section-head">
+        <div><div class="eyebrow">ARQUIVO DOS VIAJANTES</div><h1>Minha biblioteca <em>de ecos.</em></h1></div>
+      </div>
+      <p class="library-description">Cada memória que você desvendar fica guardada aqui para ouvir novamente.</p>
+      <div class="library-tabs" role="tablist" aria-label="Biblioteca">
+        <button id="libraryTabButton" class="library-tab active" type="button" role="tab" aria-selected="true" aria-controls="libraryTab">◈ Biblioteca</button>
+        <button id="boardTabButton" class="library-tab" type="button" role="tab" aria-selected="false" aria-controls="boardTab">⌁ Quadro de conexões</button>
+      </div>
+      <div id="libraryTab" role="tabpanel">
+        <div class="library-toolbar">
+          <span id="libraryFolderHint">Arraste as memórias entre as pastas para organizá-las.</span>
+          <button id="addFolderButton" class="quiet-button" type="button">＋ Nova pasta</button>
+        </div>
         <div id="playerLibraryList" class="library-folders"></div>
       </div>
-      <div id="boardTab" hidden>
-        <div class="board-toolbar"><select id="connectionFrom"></select><span>→</span><select id="connectionTo"></select><input id="connectionLabel" maxlength="40" placeholder="Ex.: aconteceu depois"><button id="addConnectionButton" class="gold-button" type="button">Ligar memórias</button></div>
-        <div id="memoryBoard" class="memory-board"></div>
+      <div id="boardTab" role="tabpanel" hidden>
+        <div class="board-toolbar">
+          <select id="connectionFrom" aria-label="Memória de origem"></select>
+          <span aria-hidden="true">→</span>
+          <select id="connectionTo" aria-label="Memória de destino"></select>
+          <input id="connectionLabel" maxlength="40" placeholder="Ex.: aconteceu depois">
+          <button id="addConnectionButton" class="gold-button" type="button">Ligar memórias</button>
+        </div>
+        <div id="memoryBoard" class="memory-board" aria-label="Quadro de conexões entre memórias"></div>
       </div>
+      <div class="storage-note library-storage-note"><span>◈</span><p>A biblioteca e as mídias ficam salvas neste navegador, mesmo depois de fechá-lo. Se limpar os dados do site ou trocar de dispositivo, os arquivos locais podem ser apagados.</p></div>
     </section>
 
     <section id="loginView" class="view narrow-view" hidden>
@@ -81,7 +92,7 @@
           <button class="gold-button full-button" type="submit">Abrir o grimório <span>↗</span></button>
           <p id="loginError" class="form-error" role="alert" hidden>Essa senha não abriu o portal. Tente novamente.</p>
         </form>
-        <small class="local-note">A senha inicial é <code>mestre2024</code>. Altere-a em <code>eco.js</code> antes de publicar.</small>
+        <small class="local-note">A senha inicial é <code>1324</code>. Altere-a em <code>eco.js</code> antes de publicar.</small>
       </div>
     </section>
 
@@ -92,7 +103,7 @@
       </div>
       <div class="admin-layout">
         <section class="panel editor-panel">
-          <div class="panel-heading"><span class="step-index">I</span><div><h2 id="editorHeading">Forjar uma relíquia</h2><p>Grave a atmosfera. Dê voz à aventura.</p></div></div>
+          <div class="panel-heading"><span class="step-index">I</span><div><h2 id="editorHeading">Forjar uma memória</h2><p>Grave a atmosfera. Dê voz à aventura.</p></div></div>
           <form id="sessionForm">
             <input id="editId" type="hidden">
             <label for="titleInput">NOME DA SESSÃO</label>
@@ -111,18 +122,22 @@
                 <input id="videoInput" type="file" accept="video/mp4,video/webm,video/ogg,.mp4,.webm,.ogv,.ogg">
               </label>
             </div>
+            <div class="media-remove-actions">
+              <button id="removeAudioButton" class="remove-media-button" type="button" hidden>Remover áudio atual</button>
+              <button id="removeVideoButton" class="remove-media-button" type="button" hidden>Remover vídeo atual</button>
+            </div>
             <p class="upload-hint">Áudio ou vídeo é necessário. Ao editar, arquivos já enviados são mantidos se você não escolher outros.</p>
             <label for="storyInput">NARRATIVA</label>
             <textarea id="storyInput" rows="10" required placeholder="Cole a narração aqui. Separe os parágrafos com uma linha em branco.&#10;&#10;Dica: prefixe um parágrafo com 01:24 para destacá-lo no momento certo da reprodução."></textarea>
             <div class="editor-actions">
               <button id="cancelEditButton" class="quiet-button" type="button" hidden>Cancelar edição</button>
-              <button id="saveSessionButton" class="gold-button" type="submit">✦ Criar relíquia</button>
+              <button id="saveSessionButton" class="gold-button" type="submit">✦ Criar memória</button>
             </div>
             <p id="saveError" class="form-error" role="alert" hidden></p>
           </form>
         </section>
         <section class="sessions-column">
-          <div class="list-heading"><div><div class="eyebrow">COLEÇÃO PRIVADA</div><h2>Relíquias criadas <span id="sessionCount">0</span></h2></div></div>
+          <div class="list-heading"><div><div class="eyebrow">COLEÇÃO PRIVADA</div><h2>Memórias criadas <span id="sessionCount">0</span></h2></div></div>
           <div id="sessionList" class="session-list"></div>
           <div class="storage-note"><span>◈</span><p>As sessões e mídias ficam neste navegador. Para jogadores em outros aparelhos, conecte um backend compartilhado antes de publicar.</p></div>
         </section>
@@ -131,7 +146,7 @@
 
     <section id="successView" class="view narrow-view" hidden>
       <div class="panel success-panel">
-        <div class="success-sigil">✦</div><div class="eyebrow centered">A RELÍQUIA ESTÁ FORJADA</div>
+        <div class="success-sigil">✦</div><div class="eyebrow centered">A MEMÓRIA ESTÁ GUARDADA</div>
         <h1>O eco já tem <em>um nome.</em></h1>
         <p>Entregue este código aos jogadores para abrir a sessão neste navegador.</p>
         <div class="success-code"><span id="successCode">———</span><button id="copyCodeButton" type="button" aria-label="Copiar código">▢</button></div>
@@ -141,14 +156,14 @@
     </section>
 
     <section id="playView" class="view play-view" hidden>
-      <a class="back-link" href="eco.html">← Outra relíquia</a>
+      <a class="back-link" href="eco.html">← Outra memória</a>
       <div id="playContent"></div>
     </section>
 
     <section id="lostView" class="view narrow-view" hidden>
       <div class="panel lost-panel"><div class="lost-sigil">⌁</div><div class="eyebrow centered">SINAL PERDIDO</div>
         <h1>O eco se perdeu <em>nas trevas...</em></h1>
-        <p id="lostMessage">Esta relíquia não existe neste arquivo. Confira o código com o Mestre.</p>
+        <p id="lostMessage">Esta memória não existe neste arquivo. Confira o código com o Mestre.</p>
         <a class="gold-button button-link" href="eco.html">Voltar à entrada</a>
       </div>
     </section>

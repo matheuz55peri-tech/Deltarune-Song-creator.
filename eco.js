@@ -4,13 +4,13 @@
   const DB_NAME = "eco-do-mestre-v1";
   const STORE = "sessions";
   const PLAYER_LIBRARY_STORE = "player-library";
-  const LIBRARY_FOLDERS_KEY = "eco-library-folders-v1";
-  const MEMORY_BOARD_KEY = "eco-memory-board-v1";
-  const MASTER_PASSWORD = "mestre2024";
+  const MASTER_PASSWORD = "1324";
   const MASTER_FLAG = "eco-master-auth-v1";
   const MAX_AUDIO = 100 * 1024 * 1024;
   const MAX_VIDEO = 250 * 1024 * 1024;
   const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const LIBRARY_FOLDERS_KEY = "eco-library-folders-v1";
+  const MEMORY_BOARD_KEY = "eco-memory-board-v1";
   const $ = (id) => document.getElementById(id);
   const views = ["homeView", "playerLibraryView", "loginView", "adminView", "successView", "playView", "lostView"];
   let dbPromise;
@@ -21,15 +21,50 @@
   let analyser;
   let activeMedia;
   let activeParagraph = -1;
+  let editingHasAudio = false;
+  let editingHasVideo = false;
+  let editingAudioName = "";
+  let editingVideoName = "";
+  let removeAudioOnSave = false;
+  let removeVideoOnSave = false;
 
   function readLocalObject(key, fallback) {
-    try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; }
-    catch { return fallback; }
+    try {
+      const value = localStorage.getItem(key);
+      return value ? JSON.parse(value) : fallback;
+    } catch {
+      return fallback;
+    }
   }
-  function getLibraryFolders() { const saved = readLocalObject(LIBRARY_FOLDERS_KEY, null); return Array.isArray(saved) ? saved : [{ id: "geral", name: "Memórias gerais" }]; }
-  function saveLibraryFolders(folders) { localStorage.setItem(LIBRARY_FOLDERS_KEY, JSON.stringify(folders)); }
-  function getMemoryBoard() { const saved = readLocalObject(MEMORY_BOARD_KEY, null); return saved?.nodes && saved?.connections ? saved : { nodes: {}, connections: [] }; }
-  function saveMemoryBoard(board) { localStorage.setItem(MEMORY_BOARD_KEY, JSON.stringify(board)); }
+
+  function writeLocalObject(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      showToast(`Não foi possível salvar a organização: ${error.message}`);
+    }
+  }
+
+  function getLibraryFolders() {
+    const saved = readLocalObject(LIBRARY_FOLDERS_KEY, null);
+    if (Array.isArray(saved)) return saved;
+    return [{ id: "geral", name: "Memórias gerais" }];
+  }
+
+  function saveLibraryFolders(folders) {
+    writeLocalObject(LIBRARY_FOLDERS_KEY, folders);
+  }
+
+  function getMemoryBoard() {
+    const saved = readLocalObject(MEMORY_BOARD_KEY, null);
+    return saved?.nodes && saved?.connections
+      ? saved
+      : { nodes: {}, connections: [] };
+  }
+
+  function saveMemoryBoard(board) {
+    writeLocalObject(MEMORY_BOARD_KEY, board);
+  }
 
   function showToast(message) {
     const toast = $("toast");
@@ -43,7 +78,7 @@
     if (dbPromise) return dbPromise;
     dbPromise = new Promise((resolve, reject) => {
       if (!("indexedDB" in window)) {
-        reject(new Error("Este navegador não oferece armazenamento local para as relíquias."));
+        reject(new Error("Este navegador não oferece armazenamento local para as memórias."));
         return;
       }
       const request = indexedDB.open(DB_NAME, 2);
@@ -53,9 +88,15 @@
           const store = database.createObjectStore(STORE, { keyPath: "id" });
           store.createIndex("code", "code", { unique: true });
         }
-        if (!database.objectStoreNames.contains(PLAYER_LIBRARY_STORE)) database.createObjectStore(PLAYER_LIBRARY_STORE, { keyPath: "code" });
+        if (!database.objectStoreNames.contains(PLAYER_LIBRARY_STORE)) {
+          database.createObjectStore(PLAYER_LIBRARY_STORE, { keyPath: "code" });
+        }
       };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        request.result.onversionchange = () => request.result.close();
+        resolve(request.result);
+      };
+      request.onblocked = () => reject(new Error("Feche outras abas do Eco do Mestre e atualize a página para preparar a biblioteca."));
       request.onerror = () => reject(request.error || new Error("Não foi possível abrir o grimório local."));
     });
     return dbPromise;
@@ -67,14 +108,14 @@
       const transaction = database.transaction(storeName, mode);
       let request;
       try {
-        request = operation(transaction.objectStore(STORE));
+        request = operation(transaction.objectStore(storeName));
       } catch (error) {
         reject(error);
         return;
       }
       let result;
       request.onsuccess = () => { result = request.result; };
-      request.onerror = () => reject(request.error || new Error("Não foi possível acessar as relíquias."));
+      request.onerror = () => reject(request.error || new Error("Não foi possível acessar as memórias."));
       transaction.oncomplete = () => resolve(result);
       transaction.onerror = () => reject(transaction.error || new Error("Não foi possível salvar as alterações."));
       transaction.onabort = () => reject(transaction.error || new Error("A operação foi cancelada pelo navegador."));
@@ -88,6 +129,17 @@
   const getAllPlayerCopies = () => databaseRequest("readonly", (store) => store.getAll(), PLAYER_LIBRARY_STORE);
   const getPlayerCopy = (code) => databaseRequest("readonly", (store) => store.get(code), PLAYER_LIBRARY_STORE);
   const putPlayerCopy = (session) => databaseRequest("readwrite", (store) => store.put(session), PLAYER_LIBRARY_STORE);
+  const countPlayerCopies = () => databaseRequest("readonly", (store) => store.count(), PLAYER_LIBRARY_STORE);
+
+  async function archiveUnlockedSession(session) {
+    const existing = await getPlayerCopy(session.code);
+    const now = new Date().toISOString();
+    await putPlayerCopy({
+      ...session,
+      unlockedAt: existing?.unlockedAt || now,
+      lastOpenedAt: now
+    });
+  }
 
   function releaseMedia() {
     cancelAnimationFrame(visualizerFrame);
@@ -127,12 +179,31 @@
       }
       return;
     }
-    if (hash === "#library") { showView("playerLibraryView"); await renderPlayerLibrary(); return; }
+    if (hash === "#library") {
+      showView("playerLibraryView");
+      await renderPlayerLibrary();
+      return;
+    }
     const savedMatch = hash.match(/^#saved=([A-Za-z0-9]{6,8})$/);
-    if (savedMatch) { await openPlayer(savedMatch[1].toUpperCase(), { fromLibrary: true }); return; }
+    if (savedMatch) {
+      await openPlayer(savedMatch[1].toUpperCase(), { fromLibrary: true });
+      return;
+    }
+    const previewMatch = hash.match(/^#preview=([A-Za-z0-9]{6,8})$/);
+    if (previewMatch) {
+      if (sessionStorage.getItem(MASTER_FLAG) !== "true") {
+        showNotFound("Somente o Mestre pode abrir uma prévia privada.");
+        return;
+      }
+      await openPlayer(previewMatch[1].toUpperCase());
+      return;
+    }
     if (hash.startsWith("#play=")) {
       const code = currentCode();
-      if (!code) { showNotFound("Esse código não parece uma chave de relíquia. Confira se ele tem entre 6 e 8 caracteres."); return; }
+      if (!code) {
+        showNotFound("Esse código não parece uma chave de memória. Confira se ele tem entre 6 e 8 caracteres.");
+        return;
+      }
       await openPlayer(code, { archive: true });
       return;
     }
@@ -173,19 +244,54 @@
     throw new Error("Não foi possível gerar um código disponível. Tente novamente.");
   }
 
-  function fileLabel(input, label, defaultText) {
+  function updateMediaInput(type) {
+    const audio = type === "audio";
+    const input = $(audio ? "audioInput" : "videoInput");
+    const label = $(audio ? "audioFileName" : "videoFileName");
+    const button = $(audio ? "removeAudioButton" : "removeVideoButton");
+    const hasCurrent = audio ? editingHasAudio : editingHasVideo;
+    const currentName = audio ? editingAudioName : editingVideoName;
+    const removing = audio ? removeAudioOnSave : removeVideoOnSave;
+    const mediaName = audio ? "áudio" : "vídeo";
     const file = input.files[0];
-    $(label).textContent = file ? `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB` : defaultText;
+    if (file) {
+      if (audio) removeAudioOnSave = false;
+      else removeVideoOnSave = false;
+      button.hidden = true;
+      button.classList.remove("is-removing");
+      label.textContent = `Novo arquivo: ${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+      return;
+    }
+    button.hidden = !hasCurrent;
+    button.textContent = removing ? `Manter ${mediaName} atual` : `Remover ${mediaName} atual`;
+    button.classList.toggle("is-removing", removing);
+    label.textContent = removing
+      ? `${type === "audio" ? "Áudio" : "Vídeo"} será removido ao salvar`
+      : currentName
+        ? `Atual: ${currentName} · escolha outro para substituir`
+        : audio ? "MP3, OGG ou WAV · até 100 MB" : "MP4, WebM ou OGG · até 250 MB";
+  }
+
+  function toggleMediaRemoval(type) {
+    if (type === "audio") removeAudioOnSave = !removeAudioOnSave;
+    else removeVideoOnSave = !removeVideoOnSave;
+    updateMediaInput(type);
   }
 
   function resetForm() {
     $("sessionForm").reset();
+    editingHasAudio = false;
+    editingHasVideo = false;
+    editingAudioName = "";
+    editingVideoName = "";
+    removeAudioOnSave = false;
+    removeVideoOnSave = false;
     $("editId").value = "";
-    $("editorHeading").textContent = "Forjar uma relíquia";
-    $("saveSessionButton").textContent = "✦ Criar relíquia";
+    $("editorHeading").textContent = "Forjar uma memória";
+    $("saveSessionButton").textContent = "✦ Criar memória";
     $("cancelEditButton").hidden = true;
-    $("audioFileName").textContent = "MP3, OGG ou WAV · até 100 MB";
-    $("videoFileName").textContent = "MP4, WebM ou OGG · até 250 MB";
+    updateMediaInput("audio");
+    updateMediaInput("video");
     $("saveError").hidden = true;
     $("saveError").textContent = "";
   }
@@ -207,8 +313,10 @@
       if (!title || !story) throw new Error("Preencha o nome e a narrativa da sessão.");
 
       const existing = id ? await getSession(id) : null;
-      if (id && !existing) throw new Error("Esta relíquia não existe mais. Atualize a lista e tente novamente.");
-      if (!audio && !video && !existing?.audio && !existing?.video) {
+      if (id && !existing) throw new Error("Esta memória não existe mais. Atualize a lista e tente novamente.");
+      const savedAudio = audio || (removeAudioOnSave ? null : existing?.audio) || null;
+      const savedVideo = video || (removeVideoOnSave ? null : existing?.video) || null;
+      if (!savedAudio && !savedVideo) {
         throw new Error("Envie pelo menos um arquivo de áudio ou vídeo.");
       }
       const session = {
@@ -217,10 +325,10 @@
         title,
         description,
         story,
-        audio: audio || existing?.audio || null,
-        audioName: audio?.name || existing?.audioName || "",
-        video: video || existing?.video || null,
-        videoName: video?.name || existing?.videoName || "",
+        audio: savedAudio,
+        audioName: audio?.name || (savedAudio ? existing?.audioName || "" : ""),
+        video: savedVideo,
+        videoName: video?.name || (savedVideo ? existing?.videoName || "" : ""),
         createdAt: existing?.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
@@ -255,7 +363,7 @@
       if (!sessions.length) {
         const empty = document.createElement("div");
         empty.className = "empty-list";
-        empty.textContent = "Nenhuma relíquia ainda. Sua primeira crônica começa ao lado.";
+        empty.textContent = "Nenhuma memória ainda. Sua primeira crônica começa ao lado.";
         root.appendChild(empty);
         return;
       }
@@ -294,17 +402,185 @@
     }
   }
 
+  async function renderPlayerLibrary() {
+    const root = $("playerLibraryList");
+    root.replaceChildren();
+    try {
+      const sessions = await getAllPlayerCopies();
+      $("playerLibraryCount").textContent = String(sessions.length);
+      if (!sessions.length) {
+        const empty = document.createElement("div");
+        empty.className = "library-empty";
+        empty.textContent = "Sua biblioteca ainda está vazia. Desvende uma memória com o código do Mestre e ela ficará guardada aqui.";
+        root.appendChild(empty);
+        return;
+      }
+
+      const folders = [{ id: "favoritas", name: "★ Favoritas" }, ...getLibraryFolders()];
+      for (const folder of folders) {
+        const folderSessions = folder.id === "favoritas"
+          ? sessions.filter((session) => session.favorite)
+          : sessions.filter((session) => (session.folderId || "geral") === folder.id);
+        if (!folderSessions.length && folder.id === "favoritas") continue;
+        const section = document.createElement("section");
+        section.className = "library-folder";
+        section.dataset.folderId = folder.id;
+        const heading = document.createElement("div");
+        heading.className = "library-folder-heading";
+        const title = document.createElement("h2");
+        title.textContent = folder.name;
+        heading.appendChild(title);
+        if (!["favoritas", "geral"].includes(folder.id)) {
+          const remove = makeButton("Excluir pasta", "delete-folder", folder.id, "folder-action");
+          heading.appendChild(remove);
+        }
+        section.appendChild(heading);
+        const cards = document.createElement("div");
+        cards.className = "player-library-list";
+        if (!folderSessions.length) {
+          const empty = document.createElement("div");
+          empty.className = "library-folder-empty";
+          empty.textContent = "Arraste uma memória para esta pasta.";
+          cards.appendChild(empty);
+        }
+        folderSessions
+          .sort((a, b) => (a.libraryOrder ?? 999999) - (b.libraryOrder ?? 999999))
+          .forEach((session, index) => {
+            cards.appendChild(createLibraryCard(session, index));
+          });
+        section.appendChild(cards);
+        root.appendChild(section);
+      }
+    } catch (error) {
+      const message = document.createElement("div");
+      message.className = "library-empty form-error";
+      message.setAttribute("role", "alert");
+      message.textContent = `Não foi possível abrir sua biblioteca: ${error.message}`;
+      root.appendChild(message);
+    }
+  }
+
+  function createLibraryCard(session, index) {
+    const card = document.createElement("article");
+    card.className = "player-library-card";
+    card.draggable = true;
+    card.dataset.code = session.code;
+    card.dataset.libraryIndex = String(index);
+    const title = document.createElement("h2");
+    title.textContent = session.title;
+    const description = document.createElement("p");
+    description.textContent = session.description || "Uma história guardada para ouvir novamente.";
+    const code = document.createElement("div");
+    code.className = "library-card-code";
+    code.textContent = `⌘  ${session.code}`;
+    const date = document.createElement("p");
+    date.className = "library-card-meta";
+    const unlockedDate = new Date(session.unlockedAt);
+    date.textContent = `Desvendada em ${Number.isNaN(unlockedDate.getTime()) ? "data desconhecida" : unlockedDate.toLocaleDateString("pt-BR")}`;
+    const media = document.createElement("p");
+    media.className = "library-card-meta";
+    media.textContent = `${session.audio ? "♫ Áudio" : ""}${session.audio && session.video ? " · " : ""}${session.video ? "▷ Vídeo" : ""}`;
+    const actions = document.createElement("div");
+    actions.className = "library-card-actions";
+    const favorite = makeButton(session.favorite ? "★ Favorita" : "☆ Favoritar", "favorite", session.code, session.favorite ? "favorite-button is-favorite" : "favorite-button");
+    const listen = makeButton("▶  Ouvir novamente", "listen", session.code, "gold-button library-play");
+    actions.append(favorite, listen);
+    card.append(title, description, code, date, media, actions);
+    card.addEventListener("dragstart", (event) => {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", session.code);
+      card.classList.add("is-dragging");
+    });
+    card.addEventListener("dragend", () => card.classList.remove("is-dragging"));
+    card.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      card.classList.add("drag-target");
+    });
+    card.addEventListener("dragleave", () => card.classList.remove("drag-target"));
+    card.addEventListener("drop", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      card.classList.remove("drag-target");
+      const sourceCode = event.dataTransfer.getData("text/plain");
+      const targetFolder = card.closest(".library-folder")?.dataset.folderId;
+      void moveLibraryCard(sourceCode, targetFolder, Number(card.dataset.libraryIndex));
+    });
+    return card;
+  }
+
+  async function moveLibraryCard(code, folderId, targetIndex) {
+    if (!code) return;
+    const session = await getPlayerCopy(code);
+    if (!session) return;
+    if (folderId === "favoritas") session.favorite = true;
+    else {
+      session.folderId = folderId === "geral" ? "geral" : folderId;
+    }
+    session.libraryOrder = targetIndex;
+    await putPlayerCopy(session);
+    await renderPlayerLibrary();
+    showToast("Memória organizada.");
+  }
+
+  async function updatePlayerLibraryCount() {
+    try {
+      $("playerLibraryCount").textContent = String(await countPlayerCopies());
+    } catch (error) {
+      showToast(`Não foi possível consultar a biblioteca: ${error.message}`);
+    }
+  }
+
+  async function playerLibraryAction(event) {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+    if (button.dataset.action === "listen") {
+      location.hash = `saved=${button.dataset.id}`;
+      return;
+    }
+    if (button.dataset.action === "favorite") {
+      const session = await getPlayerCopy(button.dataset.id);
+      if (!session) return;
+      session.favorite = !session.favorite;
+      await putPlayerCopy(session);
+      await renderPlayerLibrary();
+      showToast(session.favorite ? "Memória adicionada às favoritas." : "Memória removida das favoritas.");
+      return;
+    }
+    if (button.dataset.action === "delete-folder") {
+      const folderId = button.dataset.id;
+      const name = getLibraryFolders().find((folder) => folder.id === folderId)?.name || "esta pasta";
+      if (!window.confirm(`Excluir a pasta “${name}”? As memórias voltarão para Memórias gerais.`)) return;
+      const folders = getLibraryFolders().filter((folder) => folder.id !== folderId);
+      saveLibraryFolders(folders);
+      const sessions = await getAllPlayerCopies();
+      await Promise.all(sessions
+        .filter((session) => session.folderId === folderId)
+        .map(async (session) => {
+          session.folderId = "geral";
+          await putPlayerCopy(session);
+        }));
+      await renderPlayerLibrary();
+      showToast("Pasta removida.");
+    }
+  }
+
   async function editSession(id) {
     const session = await getSession(id);
-    if (!session) throw new Error("Esta relíquia não foi encontrada.");
+    if (!session) throw new Error("Esta memória não foi encontrada.");
     $("editId").value = session.id;
     $("titleInput").value = session.title;
     $("descriptionInput").value = session.description;
     $("storyInput").value = session.story;
     $("audioInput").value = "";
     $("videoInput").value = "";
-    $("audioFileName").textContent = session.audioName ? `Atual: ${session.audioName} · escolha outro para substituir` : "MP3, OGG ou WAV · até 100 MB";
-    $("videoFileName").textContent = session.videoName ? `Atual: ${session.videoName} · escolha outro para substituir` : "MP4, WebM ou OGG · até 250 MB";
+    editingHasAudio = Boolean(session.audio);
+    editingHasVideo = Boolean(session.video);
+    editingAudioName = session.audioName || "";
+    editingVideoName = session.videoName || "";
+    removeAudioOnSave = false;
+    removeVideoOnSave = false;
+    updateMediaInput("audio");
+    updateMediaInput("video");
     $("editorHeading").textContent = `Editar ${session.code}`;
     $("saveSessionButton").textContent = "✦ Salvar alterações";
     $("cancelEditButton").hidden = false;
@@ -318,12 +594,12 @@
     const { action, id } = button.dataset;
     try {
       const session = await getSession(id);
-      if (!session) throw new Error("Esta relíquia não foi encontrada.");
+      if (!session) throw new Error("Esta memória não foi encontrada.");
       if (action === "copy") {
         await copyText(session.code);
         showToast(`Código ${session.code} copiado.`);
       } else if (action === "open") {
-        location.hash = `play=${session.code}`;
+        location.hash = `preview=${session.code}`;
       } else if (action === "edit") {
         await editSession(id);
       } else if (action === "delete") {
@@ -331,7 +607,7 @@
         await deleteSession(id);
         await renderSessionList();
         if ($("editId").value === id) resetForm();
-        showToast("Relíquia apagada do grimório.");
+        showToast("Memória removida do grimório.");
       }
     } catch (error) {
       showToast(error.message || "Não foi possível completar a operação.");
@@ -345,7 +621,7 @@
     head.className = "play-head";
     const eyebrow = document.createElement("div");
     eyebrow.className = "eyebrow";
-    eyebrow.textContent = "RELÍQUIA SONORA  ·  " + session.code;
+    eyebrow.textContent = "MEMÓRIA SONORA  ·  " + session.code;
     const title = document.createElement("h1");
     title.className = "play-title";
     title.textContent = session.title;
@@ -517,24 +793,30 @@
   }
 
   async function openPlayer(code, { archive = false, fromLibrary = false } = {}) {
+    releaseMedia();
     showView("playView");
     const content = $("playContent");
     content.replaceChildren();
     try {
       let session;
-      if (fromLibrary) session = await getPlayerCopy(code);
-      else session = (await getAllSessions()).find((item) => item.code === code);
+      if (fromLibrary) {
+        session = await getPlayerCopy(code);
+      } else {
+        session = (await getAllSessions()).find((item) => item.code === code);
+        if (!session) session = await getPlayerCopy(code);
+      }
       if (!session) {
-        showNotFound("Esta relíquia não existe neste arquivo. Confira o código com o Mestre.");
+        showNotFound("Esta memória não existe neste arquivo. Confira o código com o Mestre.");
         return;
       }
       if (archive) {
         try {
-          const existing = await getPlayerCopy(code);
-          await putPlayerCopy({ ...session, unlockedAt: existing?.unlockedAt || new Date().toISOString(), lastOpenedAt: new Date().toISOString() });
-          showToast("Memória desvendada e guardada na biblioteca.");
-        } catch (error) { showToast(`Não foi possível guardar na biblioteca: ${error.message}`); }
-        void updatePlayerLibraryCount();
+          await archiveUnlockedSession(session);
+          showToast("Memória desvendada e guardada na sua biblioteca.");
+          void updatePlayerLibraryCount();
+        } catch (error) {
+          showToast(`A memória abriu, mas não pôde ser guardada: ${error.message}`);
+        }
       }
       const player = createPlayerMarkup(session);
       content.appendChild(player.card);
@@ -589,138 +871,8 @@
       const canvas = content.querySelector(".wave-wrap canvas");
       if (canvas) drawWave(canvas, primary);
     } catch (error) {
-      showNotFound(`O arquivo desta relíquia não pôde ser aberto: ${error.message}`);
+      showNotFound(`O arquivo desta memória não pôde ser aberto: ${error.message}`);
     }
-  }
-
-  async function updatePlayerLibraryCount() {
-    try { $("playerLibraryCount").textContent = String((await getAllPlayerCopies()).length); }
-    catch { $("playerLibraryCount").textContent = "0"; }
-  }
-
-  function createLibraryCard(session) {
-    const card = document.createElement("article");
-    card.className = "player-library-card";
-    card.draggable = true;
-    card.dataset.code = session.code;
-    card.innerHTML = `<h2></h2><p class="library-card-description"></p><div class="library-card-code"></div><p class="library-card-meta"></p><div class="library-card-actions"></div>`;
-    card.querySelector("h2").textContent = session.title;
-    card.querySelector(".library-card-description").textContent = session.description || "Uma história guardada para ouvir novamente.";
-    card.querySelector(".library-card-code").textContent = `⌘  ${session.code}`;
-    card.querySelector(".library-card-meta").textContent = `♫ Áudio ${session.audio ? "presente" : "não disponível"} · ▷ Vídeo ${session.video ? "presente" : "não disponível"}`;
-    const actions = card.querySelector(".library-card-actions");
-    const favorite = document.createElement("button"); favorite.type = "button"; favorite.className = `favorite-button${session.favorite ? " is-favorite" : ""}`; favorite.dataset.action = "favorite"; favorite.dataset.id = session.code; favorite.textContent = session.favorite ? "★ Favorita" : "☆ Favoritar";
-    const listen = document.createElement("button"); listen.type = "button"; listen.className = "gold-button library-play"; listen.dataset.action = "listen"; listen.dataset.id = session.code; listen.textContent = "▶ Ouvir novamente";
-    actions.append(favorite, listen);
-    card.addEventListener("dragstart", (event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", session.code); card.classList.add("is-dragging"); });
-    card.addEventListener("dragend", () => card.classList.remove("is-dragging"));
-    return card;
-  }
-
-  async function moveLibraryCard(code, folderId) {
-    if (!code) return;
-    const session = await getPlayerCopy(code);
-    if (!session) return;
-    if (folderId === "favoritas") session.favorite = true;
-    else session.folderId = folderId;
-    await putPlayerCopy(session);
-    await renderPlayerLibrary();
-    showToast("Memória organizada.");
-  }
-
-  async function renderPlayerLibrary() {
-    const root = $("playerLibraryList");
-    root.replaceChildren();
-    try {
-      const sessions = await getAllPlayerCopies();
-      $("playerLibraryCount").textContent = String(sessions.length);
-      if (!sessions.length) { root.innerHTML = '<div class="library-empty">Sua biblioteca está vazia. Desvende uma memória para guardá-la aqui.</div>'; return; }
-      const folders = [{ id: "favoritas", name: "★ Favoritas" }, ...getLibraryFolders()];
-      for (const folder of folders) {
-        const matches = folder.id === "favoritas" ? sessions.filter((session) => session.favorite) : sessions.filter((session) => (session.folderId || "geral") === folder.id);
-        if (!matches.length && folder.id === "favoritas") continue;
-        const section = document.createElement("section"); section.className = "library-folder"; section.dataset.folderId = folder.id;
-        const heading = document.createElement("div"); heading.className = "library-folder-heading";
-        heading.innerHTML = `<h2></h2>`; heading.querySelector("h2").textContent = folder.name;
-        if (!["favoritas", "geral"].includes(folder.id)) { const remove = document.createElement("button"); remove.type = "button"; remove.className = "folder-action"; remove.dataset.action = "delete-folder"; remove.dataset.id = folder.id; remove.textContent = "Excluir pasta"; heading.appendChild(remove); }
-        const cards = document.createElement("div"); cards.className = "player-library-list";
-        if (!matches.length) cards.innerHTML = '<div class="library-folder-empty">Arraste uma memória para esta pasta.</div>';
-        for (const session of matches) cards.appendChild(createLibraryCard(session));
-        section.append(heading, cards); root.appendChild(section);
-      }
-    } catch (error) { root.innerHTML = `<div class="library-empty form-error">Não foi possível abrir a biblioteca: ${error.message}</div>`; }
-  }
-
-  async function playerLibraryAction(event) {
-    const button = event.target.closest("button[data-action]");
-    if (!button) return;
-    if (button.dataset.action === "listen") { location.hash = `saved=${button.dataset.id}`; return; }
-    if (button.dataset.action === "favorite") { const session = await getPlayerCopy(button.dataset.id); session.favorite = !session.favorite; await putPlayerCopy(session); await renderPlayerLibrary(); showToast(session.favorite ? "Memória adicionada às favoritas." : "Memória removida das favoritas."); return; }
-    if (button.dataset.action === "delete-folder") {
-      const id = button.dataset.id;
-      if (!window.confirm("Excluir esta pasta? As memórias voltarão para Memórias gerais.")) return;
-      saveLibraryFolders(getLibraryFolders().filter((folder) => folder.id !== id));
-      const sessions = await getAllPlayerCopies();
-      await Promise.all(sessions.filter((session) => session.folderId === id).map((session) => { session.folderId = "geral"; return putPlayerCopy(session); }));
-      await renderPlayerLibrary(); showToast("Pasta removida.");
-    }
-  }
-
-  function setLibraryTab(board) {
-    $("libraryTab").hidden = board;
-    $("boardTab").hidden = !board;
-    $("libraryTabButton").classList.toggle("active", !board);
-    $("boardTabButton").classList.toggle("active", board);
-    if (board) void renderMemoryBoard();
-  }
-
-  async function addLibraryFolder() {
-    const name = window.prompt("Nome da nova pasta:")?.trim();
-    if (!name) return;
-    const folders = getLibraryFolders();
-    if (folders.some((folder) => folder.name.toLowerCase() === name.toLowerCase())) { showToast("Já existe uma pasta com esse nome."); return; }
-    folders.push({ id: `pasta-${Date.now()}`, name }); saveLibraryFolders(folders); await renderPlayerLibrary(); showToast("Nova pasta criada.");
-  }
-
-  async function renderMemoryBoard() {
-    const board = getMemoryBoard(); const sessions = await getAllPlayerCopies(); const root = $("memoryBoard"); root.replaceChildren();
-    const from = $("connectionFrom"), to = $("connectionTo"); from.replaceChildren(); to.replaceChildren();
-    if (!sessions.length) { root.innerHTML = '<div class="board-empty">Desvende memórias para criar conexões.</div>'; return; }
-    for (const session of sessions) { for (const select of [from, to]) { const option = document.createElement("option"); option.value = session.code; option.textContent = session.title; select.appendChild(option); } }
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.className = "memory-board-lines"; root.appendChild(svg);
-    sessions.forEach((session, index) => {
-      const position = board.nodes[session.code] || { x: 40 + (index % 3) * 250, y: 40 + Math.floor(index / 3) * 170 };
-      const node = document.createElement("article"); node.className = "memory-node"; node.dataset.code = session.code; node.style.left = `${position.x}px`; node.style.top = `${position.y}px`; node.innerHTML = '<span class="memory-node-sigil">✦</span><h3></h3><small></small>'; node.querySelector("h3").textContent = session.title; node.querySelector("small").textContent = session.code; root.appendChild(node);
-      let dragging = false, startX = 0, startY = 0, originX = position.x, originY = position.y;
-      node.addEventListener("pointerdown", (event) => { dragging = true; startX = event.clientX; startY = event.clientY; originX = parseFloat(node.style.left); originY = parseFloat(node.style.top); node.setPointerCapture(event.pointerId); node.classList.add("is-moving"); });
-      node.addEventListener("pointermove", (event) => { if (!dragging) return; node.style.left = `${Math.max(8, originX + event.clientX - startX)}px`; node.style.top = `${Math.max(8, originY + event.clientY - startY)}px`; });
-      node.addEventListener("pointerup", (event) => { if (!dragging) return; dragging = false; node.releasePointerCapture(event.pointerId); node.classList.remove("is-moving"); const state = getMemoryBoard(); state.nodes[node.dataset.code] = { x: parseFloat(node.style.left), y: parseFloat(node.style.top) }; saveMemoryBoard(state); drawMemoryConnections(svg, board.connections); });
-    });
-    drawMemoryConnections(svg, board.connections);
-  }
-
-  function drawMemoryConnections(svg, connections) {
-    svg.replaceChildren();
-    const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
-    const marker = document.createElementNS("http://www.w3.org/2000/svg", "marker"); marker.setAttribute("id", "memoryArrow"); marker.setAttribute("markerWidth", "8"); marker.setAttribute("markerHeight", "8"); marker.setAttribute("refX", "7"); marker.setAttribute("refY", "3"); marker.setAttribute("orient", "auto");
-    const arrow = document.createElementNS("http://www.w3.org/2000/svg", "path"); arrow.setAttribute("d", "M0,0 L0,6 L7,3 z"); marker.appendChild(arrow); defs.appendChild(marker); svg.appendChild(defs);
-    const nodes = [...$("memoryBoard").querySelectorAll(".memory-node")];
-    for (const connection of connections) {
-      const a = nodes.find((node) => node.dataset.code === connection.from); const b = nodes.find((node) => node.dataset.code === connection.to); if (!a || !b) continue;
-      const ax = parseFloat(a.style.left) + a.offsetWidth / 2, ay = parseFloat(a.style.top) + a.offsetHeight / 2; const bx = parseFloat(b.style.left) + b.offsetWidth / 2, by = parseFloat(b.style.top) + b.offsetHeight / 2;
-      const line = document.createElementNS("http://www.w3.org/2000/svg", "line"); line.setAttribute("x1", ax); line.setAttribute("y1", ay); line.setAttribute("x2", bx); line.setAttribute("y2", by); line.setAttribute("marker-end", "url(#memoryArrow)"); svg.appendChild(line);
-      if (connection.label) { const text = document.createElementNS("http://www.w3.org/2000/svg", "text"); text.setAttribute("x", (ax + bx) / 2); text.setAttribute("y", (ay + by) / 2 - 8); text.textContent = connection.label; svg.appendChild(text); }
-    }
-  }
-
-  async function addMemoryConnection() {
-    const from = $("connectionFrom").value, to = $("connectionTo").value;
-    if (!from || !to) { showToast("Escolha duas memórias."); return; }
-    if (from === to) { showToast("Uma memória não pode se ligar a si mesma."); return; }
-    const board = getMemoryBoard(); const existing = board.connections.find((item) => item.from === from && item.to === to);
-    if (existing) existing.label = $("connectionLabel").value.trim();
-    else board.connections.push({ id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}`, from, to, label: $("connectionLabel").value.trim() });
-    saveMemoryBoard(board); $("connectionLabel").value = ""; await renderMemoryBoard(); showToast("Conexão registrada no quadro.");
   }
 
   async function copyText(text) {
@@ -739,17 +891,242 @@
     if (!copied) throw new Error("Não foi possível copiar. Selecione e copie o código manualmente.");
   }
 
+  function setLibraryTab(tab) {
+    const board = tab === "board";
+    $("libraryTab").hidden = board;
+    $("boardTab").hidden = !board;
+    $("libraryTabButton").classList.toggle("active", !board);
+    $("boardTabButton").classList.toggle("active", board);
+    $("libraryTabButton").setAttribute("aria-selected", String(!board));
+    $("boardTabButton").setAttribute("aria-selected", String(board));
+    if (board) void renderMemoryBoard();
+  }
+
+  async function addLibraryFolder() {
+    const name = window.prompt("Nome da nova pasta:");
+    const trimmed = name?.trim();
+    if (!trimmed) return;
+    const folders = getLibraryFolders();
+    if (folders.some((folder) => folder.name.toLowerCase() === trimmed.toLowerCase())) {
+      showToast("Já existe uma pasta com esse nome.");
+      return;
+    }
+    folders.push({ id: `pasta-${Date.now()}`, name: trimmed });
+    saveLibraryFolders(folders);
+    await renderPlayerLibrary();
+    showToast("Nova pasta criada.");
+  }
+
+  async function renderMemoryBoard() {
+    const board = getMemoryBoard();
+    const sessions = await getAllPlayerCopies();
+    const boardRoot = $("memoryBoard");
+    boardRoot.replaceChildren();
+    const from = $("connectionFrom");
+    const to = $("connectionTo");
+    from.replaceChildren();
+    to.replaceChildren();
+    if (!sessions.length) {
+      boardRoot.innerHTML = '<div class="board-empty">Desvende algumas memórias para criar conexões entre elas.</div>';
+      return;
+    }
+    for (const session of sessions) {
+      for (const select of [from, to]) {
+        const option = document.createElement("option");
+        option.value = session.code;
+        option.textContent = session.title;
+        select.appendChild(option);
+      }
+    }
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.className = "memory-board-lines";
+    svg.setAttribute("aria-hidden", "true");
+    boardRoot.appendChild(svg);
+
+    sessions.forEach((session, index) => {
+      const position = board.nodes[session.code] || {
+        x: 50 + (index % 3) * 270,
+        y: 45 + Math.floor(index / 3) * 170
+      };
+      const node = document.createElement("article");
+      node.className = "memory-node";
+      node.dataset.code = session.code;
+      node.style.left = `${position.x}px`;
+      node.style.top = `${position.y}px`;
+      node.innerHTML = '<span class="memory-node-sigil">✦</span>';
+      const title = document.createElement("h3");
+      title.textContent = session.title;
+      const code = document.createElement("small");
+      code.textContent = session.code;
+      node.append(title, code);
+      boardRoot.appendChild(node);
+      setupBoardNodeDrag(node, board, sessions);
+      node.addEventListener("dblclick", () => {
+        const fromValue = from.value;
+        if (!fromValue) from.value = session.code;
+        else if (fromValue === session.code) to.value = session.code;
+        else to.value = session.code;
+        showToast("Memória selecionada. Ajuste os sentidos e ligue.");
+      });
+    });
+    drawMemoryConnections(svg, board.connections, sessions);
+  }
+
+  function setupBoardNodeDrag(node, board, sessions) {
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let originX = 0;
+    let originY = 0;
+    node.addEventListener("pointerdown", (event) => {
+      dragging = true;
+      startX = event.clientX;
+      startY = event.clientY;
+      originX = parseFloat(node.style.left);
+      originY = parseFloat(node.style.top);
+      node.setPointerCapture(event.pointerId);
+      node.classList.add("is-moving");
+    });
+    node.addEventListener("pointermove", (event) => {
+      if (!dragging) return;
+      const x = Math.max(8, originX + event.clientX - startX);
+      const y = Math.max(8, originY + event.clientY - startY);
+      node.style.left = `${x}px`;
+      node.style.top = `${y}px`;
+      drawMemoryConnections(
+        $("memoryBoard").querySelector(".memory-board-lines"),
+        board.connections,
+        sessions
+      );
+    });
+    node.addEventListener("pointerup", (event) => {
+      if (!dragging) return;
+      dragging = false;
+      node.releasePointerCapture(event.pointerId);
+      node.classList.remove("is-moving");
+      const boardState = getMemoryBoard();
+      boardState.nodes[node.dataset.code] = {
+        x: parseFloat(node.style.left),
+        y: parseFloat(node.style.top)
+      };
+      saveMemoryBoard(boardState);
+      void renderMemoryBoard();
+    });
+  }
+
+  async function addMemoryConnection() {
+    const from = $("connectionFrom").value;
+    const to = $("connectionTo").value;
+    if (!from || !to) {
+      showToast("Escolha duas memórias.");
+      return;
+    }
+    if (from === to) {
+      showToast("Uma memória não pode se ligar a si mesma.");
+      return;
+    }
+    const board = getMemoryBoard();
+    const existing = board.connections.find((connection) =>
+      connection.from === from && connection.to === to
+    );
+    if (existing) {
+      existing.label = $("connectionLabel").value.trim();
+    } else {
+      board.connections.push({
+        id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}`,
+        from,
+        to,
+        label: $("connectionLabel").value.trim()
+      });
+    }
+    saveMemoryBoard(board);
+    $("connectionLabel").value = "";
+    await renderMemoryBoard();
+    showToast("Conexão registrada no quadro.");
+  }
+
+  function drawMemoryConnections(svg, connections, sessions) {
+    if (!svg) return;
+    svg.replaceChildren();
+    const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+    const marker = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+    marker.setAttribute("id", "memoryArrow");
+    marker.setAttribute("markerWidth", "8");
+    marker.setAttribute("markerHeight", "8");
+    marker.setAttribute("refX", "7");
+    marker.setAttribute("refY", "3");
+    marker.setAttribute("orient", "auto");
+    const arrow = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    arrow.setAttribute("d", "M0,0 L0,6 L7,3 z");
+    marker.appendChild(arrow);
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+    const board = $("memoryBoard");
+    const nodes = [...board.querySelectorAll(".memory-node")];
+    svg.setAttribute("width", "100%");
+    svg.setAttribute("height", "100%");
+    svg.setAttribute("viewBox", `0 0 ${board.scrollWidth || 900} ${board.scrollHeight || 520}`);
+    const sessionMap = new Map(sessions.map((session) => [session.code, session]));
+    for (const connection of connections) {
+      const fromNode = nodes.find((node) => node.dataset.code === connection.from);
+      const toNode = nodes.find((node) => node.dataset.code === connection.to);
+      if (!fromNode || !toNode || !sessionMap.has(connection.from) || !sessionMap.has(connection.to)) continue;
+      const ax = parseFloat(fromNode.style.left) + fromNode.offsetWidth / 2;
+      const ay = parseFloat(fromNode.style.top) + fromNode.offsetHeight / 2;
+      const bx = parseFloat(toNode.style.left) + toNode.offsetWidth / 2;
+      const by = parseFloat(toNode.style.top) + toNode.offsetHeight / 2;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const length = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+      const sx = ax + dx / length * 68;
+      const sy = ay + dy / length * 44;
+      const tx = bx - dx / length * 68;
+      const ty = by - dy / length * 44;
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", sx);
+      line.setAttribute("y1", sy);
+      line.setAttribute("x2", tx);
+      line.setAttribute("y2", ty);
+      line.setAttribute("marker-end", "url(#memoryArrow)");
+      svg.appendChild(line);
+      if (connection.label) {
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", (sx + tx) / 2);
+        label.setAttribute("y", (sy + ty) / 2 - 8);
+        label.textContent = connection.label;
+        svg.appendChild(label);
+      }
+    }
+  }
+
   function init() {
     $("masterLink").addEventListener("click", () => { location.hash = "admin"; });
     $("homeLibraryLink").addEventListener("click", () => { location.hash = "library"; });
+    $("topLibraryLink").addEventListener("click", () => { location.hash = "library"; });
     $("playerLibraryList").addEventListener("click", playerLibraryAction);
-    $("libraryTabButton").addEventListener("click", () => setLibraryTab(false));
-    $("boardTabButton").addEventListener("click", () => setLibraryTab(true));
+    $("libraryTabButton").addEventListener("click", () => setLibraryTab("library"));
+    $("boardTabButton").addEventListener("click", () => setLibraryTab("board"));
     $("addFolderButton").addEventListener("click", () => { void addLibraryFolder(); });
     $("addConnectionButton").addEventListener("click", () => { void addMemoryConnection(); });
-    $("playerLibraryList").addEventListener("dragover", (event) => { const folder = event.target.closest(".library-folder"); if (folder) { event.preventDefault(); folder.classList.add("drag-over"); } });
-    $("playerLibraryList").addEventListener("drop", (event) => { const folder = event.target.closest(".library-folder"); if (!folder) return; event.preventDefault(); folder.classList.remove("drag-over"); void moveLibraryCard(event.dataTransfer.getData("text/plain"), folder.dataset.folderId); });
-
+    $("playerLibraryList").addEventListener("dragover", (event) => {
+      const folder = event.target.closest(".library-folder");
+      if (!folder) return;
+      event.preventDefault();
+      folder.classList.add("drag-over");
+    });
+    $("playerLibraryList").addEventListener("dragleave", (event) => {
+      const folder = event.target.closest(".library-folder");
+      if (folder) folder.classList.remove("drag-over");
+    });
+    $("playerLibraryList").addEventListener("drop", (event) => {
+      const folder = event.target.closest(".library-folder");
+      if (!folder) return;
+      event.preventDefault();
+      folder.classList.remove("drag-over");
+      const code = event.dataTransfer.getData("text/plain");
+      void moveLibraryCard(code, folder.dataset.folderId, 999999);
+    });
     $("codeForm").addEventListener("submit", (event) => {
       event.preventDefault();
       const code = $("sessionCode").value.trim().toUpperCase();
@@ -776,8 +1153,10 @@
       else location.hash = "admin";
     });
     $("sessionForm").addEventListener("submit", saveSession);
-    $("audioInput").addEventListener("change", () => fileLabel($("audioInput"), "audioFileName", "MP3, OGG ou WAV · até 100 MB"));
-    $("videoInput").addEventListener("change", () => fileLabel($("videoInput"), "videoFileName", "MP4, WebM ou OGG · até 250 MB"));
+    $("audioInput").addEventListener("change", () => updateMediaInput("audio"));
+    $("videoInput").addEventListener("change", () => updateMediaInput("video"));
+    $("removeAudioButton").addEventListener("click", () => toggleMediaRemoval("audio"));
+    $("removeVideoButton").addEventListener("click", () => toggleMediaRemoval("video"));
     $("sessionList").addEventListener("click", sessionAction);
     $("cancelEditButton").addEventListener("click", resetForm);
     $("logoutButton").addEventListener("click", () => {
