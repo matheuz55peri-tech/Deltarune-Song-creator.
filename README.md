@@ -17,6 +17,7 @@ Abra [`eco.html`](./eco.html) ou use o botão **Eco do Mestre** no menu. Com o S
    select id from auth.users where email = 'mestre@exemplo.com'
    on conflict (user_id) do nothing;
    ```
+   O portal do Mestre entra pelo PIN local `1324`. Esse PIN não concede acesso às sessões na nuvem: operações compartilhadas continuam sujeitas à autorização do Supabase.
 3. Instale o Supabase CLI, vincule o projeto (`supabase link --project-ref SEU_PROJECT_REF`) e publique a função de acesso por código: `supabase functions deploy eco-unlock`. Ela cria links temporários para mídias privadas sem expor a chave administrativa no site.
 4. Em **Project Settings → API**, copie a Project URL e a chave **anon/publishable** para `url` e `anonKey` em `eco-config.js`. A chave pública é destinada ao navegador; **nunca** coloque a `service_role` key nesse arquivo.
 5. Configure as URLs permitidas em **Authentication → URL Configuration**: a URL do GitHub Pages e o endereço do preview do Codespaces usado para migrar os dados. Confirme também as regras de confirmação de e-mail.

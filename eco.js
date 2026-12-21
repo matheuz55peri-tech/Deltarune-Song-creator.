@@ -215,7 +215,8 @@
   }
 
   async function isMasterAuthenticated() {
-    if (!window.EcoCloud.isConfigured()) return sessionStorage.getItem(MASTER_FLAG) === "true";
+    if (sessionStorage.getItem(MASTER_FLAG) === "true") return true;
+    if (!window.EcoCloud.isConfigured()) return false;
     if (!window.EcoCloud.hasSession()) return false;
     try {
       return await window.EcoCloud.isMaster();
@@ -273,8 +274,7 @@
         await renderSessionList();
       } else {
         showView("loginView");
-        if (window.EcoCloud.isConfigured()) $("masterEmail").focus();
-        else $("masterPassword").focus();
+        $("masterPassword").focus();
       }
       return;
     }
@@ -815,6 +815,7 @@
       video = document.createElement("video");
       video.className = "session-video";
       video.playsInline = true;
+      video.controls = true;
       video.preload = "metadata";
       video.src = videoSource;
       video.setAttribute("aria-label", `Vídeo da sessão ${session.title}`);
@@ -832,7 +833,6 @@
       player.querySelector(".audio-title").textContent = session.audioName || "Trilha sonora";
       media.append(audio, player);
     } else if (video) {
-      video.controls = true;
       const visualizer = document.createElement("div");
       visualizer.className = "audio-player";
       visualizer.innerHTML = '<div class="aside-mark" aria-hidden="true">▷</div><div class="audio-main"><div class="audio-title">VÍDEO DA CENA · VISUALIZADOR SONORO</div><div class="wave-wrap"><canvas aria-label="Visualizador de áudio"></canvas></div></div><span class="audio-time">0:00</span>';
@@ -942,6 +942,16 @@
   async function connectVisualizer(media) {
     activeMedia = media;
     try {
+      const sourceUrl = media.currentSrc || media.src;
+      if (sourceUrl && new URL(sourceUrl, location.href).origin !== location.origin) {
+        analyser = null;
+        const canvas = document.querySelector(".wave-wrap canvas");
+        if (canvas) {
+          cancelAnimationFrame(visualizerFrame);
+          drawWave(canvas, media);
+        }
+        return;
+      }
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextClass) return;
       audioContext ||= new AudioContextClass();
@@ -1024,7 +1034,6 @@
       const primary = audio || video;
       if (!primary) throw new Error("Esta sessão não possui mídia para reproduzir.");
       if (audio && video) {
-        video.muted = true;
         audio.addEventListener("play", async () => {
           try {
             if (video.readyState < 1) {
@@ -1313,13 +1322,9 @@
     const configured = window.EcoCloud.isConfigured();
     $("localOnlyBanner").hidden = configured;
     $("saveSessionButton").disabled = !configured;
-    $("masterEmailField").hidden = !configured;
-    $("masterEmail").required = configured;
-    $("masterEmail").disabled = !configured;
-    $("masterPassword").previousElementSibling.textContent = configured ? "SENHA DA CONTA" : "SENHA DO MESTRE";
     $("masterLoginNote").textContent = configured
-      ? "Acesse com a conta do Mestre cadastrada no Supabase."
-      : "A senha local inicial é 1324. Configure o Supabase para sincronizar os dados na nuvem.";
+      ? "PIN 1324 abre o painel. O acesso às sessões na nuvem continua protegido pela autorização do Supabase."
+      : "PIN do Mestre: 1324.";
     $("playerCloudPanel").hidden = !configured;
     $("importLocalButton").hidden = !configured;
     $("showTrashButton").hidden = !configured;
@@ -1492,30 +1497,16 @@
     $("loginForm").addEventListener("submit", async (event) => {
       event.preventDefault();
       $("loginError").hidden = true;
-      try {
-        if (window.EcoCloud.isConfigured()) {
-          await window.EcoCloud.signIn($("masterEmail").value.trim(), $("masterPassword").value);
-          if (!await window.EcoCloud.isMaster()) {
-            $("loginError").textContent = "Esta conta não está autorizada como Mestre. Peça ao administrador para cadastrá-la no Supabase.";
-            $("loginError").hidden = false;
-            return;
-          }
-        } else {
-          if ($("masterPassword").value !== MASTER_PASSWORD) {
-            $("loginError").textContent = "Essa senha não abriu o portal. Tente novamente.";
-            $("loginError").hidden = false;
-            $("masterPassword").select();
-            return;
-          }
-          sessionStorage.setItem(MASTER_FLAG, "true");
-        }
-        $("masterPassword").value = "";
-        if (location.hash === "#admin") void route();
-        else location.hash = "admin";
-      } catch (error) {
-        $("loginError").textContent = error.message || "Não foi possível entrar.";
+      if ($("masterPassword").value !== MASTER_PASSWORD) {
+        $("loginError").textContent = "Essa senha não abriu o portal. Tente novamente.";
         $("loginError").hidden = false;
+        $("masterPassword").select();
+        return;
       }
+      sessionStorage.setItem(MASTER_FLAG, "true");
+      $("masterPassword").value = "";
+      if (location.hash === "#admin") void route();
+      else location.hash = "admin";
     });
     $("playerAuthForm").addEventListener("submit", (event) => {
       event.preventDefault();

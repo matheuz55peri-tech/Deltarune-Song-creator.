@@ -107,18 +107,14 @@
         <div class="panel-sigil">♙</div>
         <div class="eyebrow centered">PORTAL DO NARRADOR</div>
         <h1>À palavra do <em>Mestre.</em></h1>
-        <p>Entre com a senha de administrador para conduzir suas sessões.</p>
+        <p>Digite o PIN do Mestre para abrir o grimório.</p>
         <form id="loginForm">
-          <div id="masterEmailField" hidden>
-            <label for="masterEmail">E-MAIL DO MESTRE</label>
-            <input id="masterEmail" type="email" autocomplete="username" placeholder="voce@exemplo.com">
-          </div>
           <label for="masterPassword">SENHA DO MESTRE</label>
-          <input id="masterPassword" type="password" autocomplete="current-password" required placeholder="Sua senha secreta">
+          <input id="masterPassword" type="password" autocomplete="off" required placeholder="PIN do Mestre">
           <button class="gold-button full-button" type="submit">Abrir o grimório <span>↗</span></button>
           <p id="loginError" class="form-error" role="alert" hidden>Essa senha não abriu o portal. Tente novamente.</p>
         </form>
-        <small id="masterLoginNote" class="local-note">A senha local inicial é <code>1324</code>. Configure o Supabase para sincronizar os dados na nuvem.</small>
+        <small id="masterLoginNote" class="local-note">PIN do Mestre: <code>1324</code>.</small>
       </div>
     </section>
 
